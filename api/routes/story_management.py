@@ -13,25 +13,27 @@ from fastapi import APIRouter, HTTPException, Query, Body
 from pydantic import BaseModel, Field
 
 from config.database import get_db_connection
-from modules.intelligence.story_control_system import StoryControlSystem, StoryExpectation
-from modules.intelligence.story_discovery_system import StoryDiscoverySystem, WeeklyDigest
-from modules.intelligence.feedback_loop_system import FeedbackLoopSystem, FeedbackLoopStatus
+# Intelligence modules temporarily disabled - will be reimplemented in v3.1
+# from modules.intelligence.story_control_system import StoryControlSystem, StoryExpectation
+# from modules.intelligence.story_discovery_system import StoryDiscoverySystem, WeeklyDigest
+# from modules.intelligence.feedback_loop_system import FeedbackLoopSystem, FeedbackLoopStatus
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 # Initialize systems
 db_config = {
-    'host': os.getenv('DB_HOST', 'postgres'),
-    'database': os.getenv('DB_NAME', 'news_system'),
+    'host': os.getenv('DB_HOST', 'news-system-postgres'),
+    'database': os.getenv('DB_NAME', 'newsintelligence'),
     'user': os.getenv('DB_USER', 'newsapp'),
-    'password': os.getenv('DB_PASSWORD', ''),
+    'password': os.getenv('DB_PASSWORD', 'Database@***REDACTED-PURGED***'),
     'port': os.getenv('DB_PORT', '5432')
 }
 
-story_control = StoryControlSystem(db_config)
-story_discovery = StoryDiscoverySystem(db_config)
-feedback_loop = FeedbackLoopSystem(db_config)
+# Intelligence systems temporarily disabled - will be reimplemented in v3.1
+# story_control = StoryControlSystem(db_config)
+# story_discovery = StoryDiscoverySystem(db_config)
+# feedback_loop = FeedbackLoopSystem(db_config)
 
 # Pydantic models
 class StoryExpectationCreate(BaseModel):

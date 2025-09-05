@@ -3,23 +3,25 @@ News Intelligence System v3.0 - API Routes Package
 FastAPI route modules for all API endpoints
 """
 
-from . import health, dashboard, articles, stories, intelligence, ml, monitoring, rss, deduplication, entities, clusters, sources, search, rag, ml_management, automation
+from . import health, dashboard, articles, story_management, intelligence, monitoring, rss, entities, clusters, sources, search, rag, automation, advanced_ml, sentiment, readability, story_consolidation, ai_processing
 
 __all__ = [
     "health",
-    "dashboard", 
+    "dashboard",
     "articles",
-    "stories",
+    "story_management",
     "intelligence",
-    "ml",
     "monitoring",
     "rss",
-    "deduplication",
     "entities",
     "clusters",
     "sources",
     "search",
     "rag",
-    "ml_management",
-    "automation"
+    "automation",
+    "advanced_ml",
+    "sentiment",
+    "readability",
+    "story_consolidation",
+    "ai_processing"
 ]

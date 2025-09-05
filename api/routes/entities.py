@@ -1,430 +1,326 @@
 """
-Entities API Routes for News Intelligence System v3.0
-Provides entity extraction, management, and analytics
+Entity Extraction API Routes for News Intelligence System v3.0
+Provides entity extraction endpoints using local LLM models
 """
 
-import os
-from datetime import datetime, timedelta
-from typing import Dict, Any, List, Optional
-from enum import Enum
+from fastapi import APIRouter, HTTPException, Query, Body
+from typing import List, Optional, Dict, Any
+from datetime import datetime
+import logging
 
-from fastapi import APIRouter, HTTPException, Query, Path, Body
-from pydantic import BaseModel, Field
+from modules.ml.entity_extractor import entity_extractor, EntityExtractionResult
+from schemas.response_schemas import create_success_response, create_error_response
 
-from config.database import get_db_connection
+logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(prefix="/api/entities", tags=["entities"])
 
-# Enums
-class EntityType(str, Enum):
-    """Entity types"""
-    PERSON = "PERSON"
-    ORGANIZATION = "ORG"
-    LOCATION = "GPE"
-    MISC = "MISC"
-    MONEY = "MONEY"
-    PERCENT = "PERCENT"
-    DATE = "DATE"
-    TIME = "TIME"
-
-# Pydantic models
-class EntityBase(BaseModel):
-    """Base entity model"""
-    text: str = Field(..., description="Entity text")
-    type: EntityType = Field(..., description="Entity type")
-    confidence: float = Field(0.0, description="Confidence score")
-
-class EntityCreate(EntityBase):
-    """Entity creation model"""
-    pass
-
-class EntityUpdate(BaseModel):
-    """Entity update model"""
-    text: Optional[str] = None
-    type: Optional[EntityType] = None
-    confidence: Optional[float] = None
-    metadata: Optional[Dict[str, Any]] = None
-
-class Entity(EntityBase):
-    """Complete entity model"""
-    id: int = Field(..., description="Entity ID")
-    frequency: int = Field(1, description="Frequency count")
-    first_seen: datetime = Field(..., description="First seen timestamp")
-    last_seen: datetime = Field(..., description="Last seen timestamp")
-    metadata: Dict[str, Any] = Field(default_factory=dict, description="Entity metadata")
-    created_at: datetime = Field(..., description="Creation timestamp")
-
-class EntityList(BaseModel):
-    """Entity list response"""
-    entities: List[Entity] = Field(..., description="List of entities")
-    total: int = Field(..., description="Total number of entities")
-    page: int = Field(..., description="Current page")
-    per_page: int = Field(..., description="Items per page")
-
-class EntityStats(BaseModel):
-    """Entity statistics model"""
-    total_entities: int = Field(..., description="Total entities")
-    entities_by_type: Dict[str, int] = Field(..., description="Entities by type")
-    most_frequent: List[Dict[str, Any]] = Field(..., description="Most frequent entities")
-    recent_entities: List[Dict[str, Any]] = Field(..., description="Recently discovered entities")
-    confidence_distribution: Dict[str, int] = Field(..., description="Confidence distribution")
-
-# API Endpoints
-
-@router.get("/", response_model=EntityList)
-async def get_entities(
-    page: int = Query(1, ge=1, description="Page number"),
-    per_page: int = Query(20, ge=1, le=100, description="Items per page"),
-    entity_type: Optional[EntityType] = Query(None, description="Filter by entity type"),
-    search: Optional[str] = Query(None, description="Search query"),
-    min_confidence: Optional[float] = Query(None, description="Minimum confidence score"),
-    sort_by: str = Query("frequency", description="Sort field"),
-    sort_order: str = Query("desc", description="Sort order")
-):
-    """Get list of entities with filtering and pagination"""
+@router.post("/extract")
+async def extract_entities(
+    text: str = Body(..., description="Text to analyze for entities"),
+    entity_types: Optional[List[str]] = Body(None, description="Specific entity types to extract"),
+    model: Optional[str] = Body(None, description="Specific model to use"),
+    use_cache: bool = Body(True, description="Whether to use cached results")
+) -> Dict[str, Any]:
+    """
+    Extract entities from a single text
+    
+    Args:
+        text: Text to analyze
+        entity_types: Specific entity types to extract (optional)
+        model: Specific model to use (optional)
+        use_cache: Whether to use cached results
+        
+    Returns:
+        Entity extraction result
+    """
     try:
-        offset = (page - 1) * per_page
-        
-        # Build query conditions
-        where_conditions = []
-        params = []
-        
-        if entity_type:
-            where_conditions.append("type = %s")
-            params.append(entity_type.value)
-        
-        if search:
-            where_conditions.append("text ILIKE %s")
-            params.append(f"%{search}%")
-        
-        if min_confidence is not None:
-            where_conditions.append("confidence >= %s")
-            params.append(min_confidence)
-        
-        where_clause = "WHERE " + " AND ".join(where_conditions) if where_conditions else ""
-        
-        # Get total count
-        count_query = f"SELECT COUNT(*) FROM entities {where_clause}"
-        conn = await get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute(count_query, params)
-        total = cursor.fetchone()[0]
-        
-        # Get entities
-        order_clause = f"ORDER BY {sort_by} {sort_order.upper()}"
-        entities_query = f"""
-            SELECT 
-                id, text, type, frequency, confidence, first_seen, last_seen, metadata, created_at
-            FROM entities 
-            {where_clause}
-            {order_clause}
-            LIMIT %s OFFSET %s
-        """
-        params.extend([per_page, offset])
-        cursor.execute(entities_query, params)
-        
-        entities = []
-        for row in cursor.fetchall():
-            entity = Entity(
-                id=row[0],
-                text=row[1],
-                type=row[2],
-                frequency=row[3],
-                confidence=row[4],
-                first_seen=row[5],
-                last_seen=row[6],
-                metadata=row[7] or {},
-                created_at=row[8]
+        if not text or len(text.strip()) == 0:
+            raise HTTPException(
+                status_code=400,
+                detail=create_error_response("Text cannot be empty").dict()
             )
-            entities.append(entity)
         
-        cursor.close()
-        conn.close()
-        
-        return EntityList(
-            entities=entities,
-            total=total,
-            page=page,
-            per_page=per_page
+        # Extract entities
+        result = entity_extractor.extract_entities(
+            text=text,
+            entity_types=entity_types,
+            model=model,
+            use_cache=use_cache
         )
+        
+        # Convert entities to dict format
+        entities_data = []
+        for entity in result.entities:
+            entities_data.append({
+                "text": entity.text,
+                "label": entity.label,
+                "confidence": entity.confidence,
+                "start_pos": entity.start_pos,
+                "end_pos": entity.end_pos,
+                "context": entity.context,
+                "model_used": entity.model_used,
+                "local_processing": entity.local_processing
+            })
+        
+        return create_success_response(
+            data={
+                "entities": entities_data,
+                "text": result.text,
+                "model_used": result.model_used,
+                "processing_time": result.processing_time,
+                "total_entities": result.total_entities,
+                "entity_types": result.entity_types,
+                "local_processing": result.local_processing
+            },
+            message="Entity extraction completed successfully"
+        ).dict()
         
     except Exception as e:
+        logger.error(f"Error in entity extraction API: {e}")
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to fetch entities: {str(e)}"
+            detail=create_error_response(f"Entity extraction failed: {str(e)}").dict()
         )
 
-@router.get("/{entity_id}", response_model=Entity)
-async def get_entity(entity_id: int = Path(..., description="Entity ID")):
-    """Get specific entity by ID"""
+@router.post("/extract-batch")
+async def extract_entities_batch(
+    texts: List[str] = Body(..., description="List of texts to analyze"),
+    entity_types: Optional[List[str]] = Body(None, description="Specific entity types to extract"),
+    model: Optional[str] = Body(None, description="Specific model to use"),
+    use_cache: bool = Body(True, description="Whether to use cached results")
+) -> Dict[str, Any]:
+    """
+    Extract entities from multiple texts
+    
+    Args:
+        texts: List of texts to analyze
+        entity_types: Specific entity types to extract (optional)
+        model: Specific model to use (optional)
+        use_cache: Whether to use cached results
+        
+    Returns:
+        List of entity extraction results
+    """
     try:
-        conn = await get_db_connection()
-        cursor = conn.cursor()
+        if not texts or len(texts) == 0:
+            raise HTTPException(
+                status_code=400,
+                detail=create_error_response("Texts list cannot be empty").dict()
+            )
         
-        cursor.execute("""
-            SELECT 
-                id, text, type, frequency, confidence, first_seen, last_seen, metadata, created_at
-            FROM entities 
-            WHERE id = %s
-        """, (entity_id,))
+        if len(texts) > 50:  # Limit batch size
+            raise HTTPException(
+                status_code=400,
+                detail=create_error_response("Batch size cannot exceed 50 texts").dict()
+            )
         
-        row = cursor.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Entity not found")
-        
-        entity = Entity(
-            id=row[0],
-            text=row[1],
-            type=row[2],
-            frequency=row[3],
-            confidence=row[4],
-            first_seen=row[5],
-            last_seen=row[6],
-            metadata=row[7] or {},
-            created_at=row[8]
+        # Extract entities
+        results = entity_extractor.extract_entities_batch(
+            texts=texts,
+            entity_types=entity_types,
+            model=model
         )
         
-        cursor.close()
-        conn.close()
+        # Convert results to dict format
+        results_data = []
+        for i, result in enumerate(results):
+            entities_data = []
+            for entity in result.entities:
+                entities_data.append({
+                    "text": entity.text,
+                    "label": entity.label,
+                    "confidence": entity.confidence,
+                    "start_pos": entity.start_pos,
+                    "end_pos": entity.end_pos,
+                    "context": entity.context,
+                    "model_used": entity.model_used,
+                    "local_processing": entity.local_processing
+                })
+            
+            results_data.append({
+                "text": result.text,
+                "entities": entities_data,
+                "model_used": result.model_used,
+                "processing_time": result.processing_time,
+                "total_entities": result.total_entities,
+                "entity_types": result.entity_types,
+                "local_processing": result.local_processing
+            })
         
-        return entity
+        return create_success_response(
+            data={
+                "results": results_data,
+                "total_analyzed": len(results),
+                "model_used": results[0].model_used if results else None
+            },
+            message=f"Batch entity extraction completed for {len(results)} texts"
+        ).dict()
+        
+    except Exception as e:
+        logger.error(f"Error in batch entity extraction API: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=create_error_response(f"Batch entity extraction failed: {str(e)}").dict()
+        )
+
+@router.post("/statistics")
+async def get_entity_statistics(
+    extraction_results: List[Dict[str, Any]] = Body(..., description="List of extraction results")
+) -> Dict[str, Any]:
+    """
+    Get statistics from entity extraction results
+    
+    Args:
+        extraction_results: List of extraction results
+        
+    Returns:
+        Entity statistics
+    """
+    try:
+        if not extraction_results:
+            raise HTTPException(
+                status_code=400,
+                detail=create_error_response("Extraction results list cannot be empty").dict()
+            )
+        
+        # Convert dict results to EntityExtractionResult objects
+        results = []
+        for result_data in extraction_results:
+            entities = []
+            for entity_data in result_data.get('entities', []):
+                from modules.ml.entity_extractor import Entity
+                entity = Entity(
+                    text=entity_data.get('text', ''),
+                    label=entity_data.get('label', 'UNKNOWN'),
+                    confidence=entity_data.get('confidence', 0.0),
+                    start_pos=entity_data.get('start_pos', 0),
+                    end_pos=entity_data.get('end_pos', 0),
+                    context=entity_data.get('context', ''),
+                    model_used=entity_data.get('model_used', 'unknown')
+                )
+                entities.append(entity)
+            
+            result = EntityExtractionResult(
+                entities=entities,
+                text=result_data.get('text', ''),
+                model_used=result_data.get('model_used', 'unknown'),
+                processing_time=result_data.get('processing_time', 0.0),
+                total_entities=result_data.get('total_entities', 0),
+                entity_types=result_data.get('entity_types', {}),
+                local_processing=result_data.get('local_processing', True)
+            )
+            results.append(result)
+        
+        # Calculate statistics
+        stats = entity_extractor.get_entity_statistics(results)
+        
+        if "error" in stats:
+            raise HTTPException(
+                status_code=400,
+                detail=create_error_response(stats["error"]).dict()
+            )
+        
+        return create_success_response(
+            data=stats,
+            message="Entity statistics calculated successfully"
+        ).dict()
         
     except HTTPException:
         raise
     except Exception as e:
+        logger.error(f"Error in entity statistics API: {e}")
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to fetch entity: {str(e)}"
+            detail=create_error_response(f"Entity statistics calculation failed: {str(e)}").dict()
         )
 
-@router.post("/", response_model=Entity)
-async def create_entity(entity_data: EntityCreate):
-    """Create new entity"""
+@router.get("/types")
+async def get_entity_types() -> Dict[str, Any]:
+    """
+    Get available entity types
+    
+    Returns:
+        List of available entity types with descriptions
+    """
     try:
-        conn = await get_db_connection()
-        cursor = conn.cursor()
+        cache_stats = entity_extractor.get_cache_stats()
         
-        # Check if entity already exists
-        cursor.execute("SELECT id FROM entities WHERE text = %s AND type = %s", (entity_data.text, entity_data.type.value))
-        existing = cursor.fetchone()
-        
-        if existing:
-            # Update frequency and last_seen
-            cursor.execute("""
-                UPDATE entities 
-                SET frequency = frequency + 1, last_seen = %s
-                WHERE id = %s
-            """, (datetime.utcnow(), existing[0]))
-            conn.commit()
-            cursor.close()
-            conn.close()
-            return await get_entity(existing[0])
-        
-        # Insert new entity
-        cursor.execute("""
-            INSERT INTO entities (
-                text, type, confidence, frequency, first_seen, last_seen, created_at
-            ) VALUES (
-                %s, %s, %s, %s, %s, %s, %s
-            ) RETURNING id
-        """, (
-            entity_data.text,
-            entity_data.type.value,
-            entity_data.confidence,
-            1,
-            datetime.utcnow(),
-            datetime.utcnow(),
-            datetime.utcnow()
-        ))
-        
-        entity_id = cursor.fetchone()[0]
-        conn.commit()
-        
-        cursor.close()
-        conn.close()
-        
-        # Return created entity
-        return await get_entity(entity_id)
+        return create_success_response(
+            data={
+                "entity_types": entity_extractor.entity_types,
+                "available_models": cache_stats["available_models"],
+                "default_model": cache_stats["default_model"],
+                "cache_size": cache_stats["cache_size"],
+                "cache_ttl": cache_stats["cache_ttl"]
+            },
+            message="Entity types retrieved successfully"
+        ).dict()
         
     except Exception as e:
+        logger.error(f"Error getting entity types: {e}")
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to create entity: {str(e)}"
+            detail=create_error_response(f"Failed to get entity types: {str(e)}").dict()
         )
 
-@router.put("/{entity_id}", response_model=Entity)
-async def update_entity(
-    entity_id: int = Path(..., description="Entity ID"),
-    entity_data: EntityUpdate = Body(..., description="Entity update data")
-):
-    """Update entity"""
+@router.post("/clear-cache")
+async def clear_entity_cache() -> Dict[str, Any]:
+    """
+    Clear entity extraction cache
+    
+    Returns:
+        Confirmation message
+    """
     try:
-        conn = await get_db_connection()
-        cursor = conn.cursor()
+        entity_extractor.clear_cache()
         
-        # Check if entity exists
-        cursor.execute("SELECT id FROM entities WHERE id = %s", (entity_id,))
-        if not cursor.fetchone():
-            raise HTTPException(status_code=404, detail="Entity not found")
+        return create_success_response(
+            data={"cache_cleared": True},
+            message="Entity extraction cache cleared successfully"
+        ).dict()
         
-        # Build update query dynamically
-        update_fields = []
-        params = []
-        
-        if entity_data.text is not None:
-            update_fields.append("text = %s")
-            params.append(entity_data.text)
-        
-        if entity_data.type is not None:
-            update_fields.append("type = %s")
-            params.append(entity_data.type.value)
-        
-        if entity_data.confidence is not None:
-            update_fields.append("confidence = %s")
-            params.append(entity_data.confidence)
-        
-        if entity_data.metadata is not None:
-            update_fields.append("metadata = %s")
-            params.append(entity_data.metadata)
-        
-        if not update_fields:
-            raise HTTPException(status_code=400, detail="No fields to update")
-        
-        params.append(entity_id)
-        
-        update_query = f"""
-            UPDATE entities 
-            SET {', '.join(update_fields)}
-            WHERE id = %s
-        """
-        
-        cursor.execute(update_query, params)
-        conn.commit()
-        
-        cursor.close()
-        conn.close()
-        
-        # Return updated entity
-        return await get_entity(entity_id)
-        
-    except HTTPException:
-        raise
     except Exception as e:
+        logger.error(f"Error clearing entity cache: {e}")
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to update entity: {str(e)}"
+            detail=create_error_response(f"Failed to clear cache: {str(e)}").dict()
         )
 
-@router.delete("/{entity_id}")
-async def delete_entity(entity_id: int = Path(..., description="Entity ID")):
-    """Delete entity"""
+@router.get("/health")
+async def entity_health_check() -> Dict[str, Any]:
+    """
+    Health check for entity extraction service
+    
+    Returns:
+        Service health status
+    """
     try:
-        conn = await get_db_connection()
-        cursor = conn.cursor()
-        
-        # Check if entity exists
-        cursor.execute("SELECT id FROM entities WHERE id = %s", (entity_id,))
-        if not cursor.fetchone():
-            raise HTTPException(status_code=404, detail="Entity not found")
-        
-        # Delete entity
-        cursor.execute("DELETE FROM entities WHERE id = %s", (entity_id,))
-        conn.commit()
-        
-        cursor.close()
-        conn.close()
-        
-        return {"message": "Entity deleted successfully"}
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to delete entity: {str(e)}"
+        # Test with a simple entity extraction
+        test_result = entity_extractor.extract_entities(
+            text="Apple Inc. announced new products in California.",
+            use_cache=False
         )
-
-@router.get("/stats/overview", response_model=EntityStats)
-async def get_entity_stats():
-    """Get entity statistics"""
-    try:
-        conn = await get_db_connection()
-        cursor = conn.cursor()
         
-        # Get total entities
-        cursor.execute("SELECT COUNT(*) FROM entities")
-        total_entities = cursor.fetchone()[0]
-        
-        # Get entities by type
-        cursor.execute("""
-            SELECT type, COUNT(*) 
-            FROM entities 
-            GROUP BY type 
-            ORDER BY COUNT(*) DESC
-        """)
-        entities_by_type = {row[0]: row[1] for row in cursor.fetchall()}
-        
-        # Get most frequent entities
-        cursor.execute("""
-            SELECT text, type, frequency, confidence
-            FROM entities 
-            ORDER BY frequency DESC 
-            LIMIT 10
-        """)
-        most_frequent = [
-            {
-                "text": row[0],
-                "type": row[1],
-                "frequency": row[2],
-                "confidence": row[3]
-            }
-            for row in cursor.fetchall()
-        ]
-        
-        # Get recent entities
-        cursor.execute("""
-            SELECT text, type, first_seen, confidence
-            FROM entities 
-            ORDER BY first_seen DESC 
-            LIMIT 10
-        """)
-        recent_entities = [
-            {
-                "text": row[0],
-                "type": row[1],
-                "first_seen": row[2],
-                "confidence": row[3]
-            }
-            for row in cursor.fetchall()
-        ]
-        
-        # Get confidence distribution
-        cursor.execute("""
-            SELECT 
-                CASE 
-                    WHEN confidence >= 0.9 THEN 'high'
-                    WHEN confidence >= 0.7 THEN 'medium'
-                    ELSE 'low'
-                END as confidence_level,
-                COUNT(*)
-            FROM entities 
-            GROUP BY confidence_level
-        """)
-        confidence_distribution = {row[0]: row[1] for row in cursor.fetchall()}
-        
-        cursor.close()
-        conn.close()
-        
-        return EntityStats(
-            total_entities=total_entities,
-            entities_by_type=entities_by_type,
-            most_frequent=most_frequent,
-            recent_entities=recent_entities,
-            confidence_distribution=confidence_distribution
-        )
+        return create_success_response(
+            data={
+                "status": "healthy",
+                "model_used": test_result.model_used,
+                "processing_time": test_result.processing_time,
+                "entities_found": test_result.total_entities,
+                "local_processing": test_result.local_processing,
+                "timestamp": datetime.now().isoformat()
+            },
+            message="Entity extraction service is healthy"
+        ).dict()
         
     except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to fetch entity statistics: {str(e)}"
-        )
+        logger.error(f"Entity health check failed: {e}")
+        return create_success_response(
+            data={
+                "status": "unhealthy",
+                "error": str(e),
+                "timestamp": datetime.now().isoformat()
+            },
+            message="Entity extraction service is unhealthy"
+        ).dict()

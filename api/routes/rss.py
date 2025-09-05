@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException, Query, Path, Body
 from pydantic import BaseModel, Field
 
 from config.database import get_db_connection
+from schemas.response_schemas import APIResponse, PaginatedResponse
 
 router = APIRouter()
 
@@ -57,7 +58,7 @@ class RSSFeedUpdate(BaseModel):
 class RSSFeed(RSSFeedBase):
     """Complete RSS feed model"""
     id: int = Field(..., description="Feed ID")
-    last_check: Optional[datetime] = Field(None, description="Last check timestamp")
+    last_checked: Optional[datetime] = Field(None, description="Last check timestamp")
     last_success: Optional[datetime] = Field(None, description="Last successful update")
     failure_count: int = Field(0, description="Number of failures")
     article_count: int = Field(0, description="Total articles collected")
@@ -97,7 +98,7 @@ class FeedTestResult(BaseModel):
 
 # API Endpoints
 
-@router.get("/feeds", response_model=RSSFeedList)
+@router.get("/feeds/", response_model=APIResponse)
 async def get_rss_feeds(
     page: int = Query(1, ge=1, description="Page number"),
     per_page: int = Query(20, ge=1, le=100, description="Items per page"),
@@ -137,7 +138,7 @@ async def get_rss_feeds(
         # Get feeds
         feeds_query = f"""
             SELECT 
-                id, name, url, category, is_active, last_check, last_success,
+                id, name, url, category, is_active, last_checked, last_success,
                 failure_count, article_count, created_at, updated_at
             FROM rss_feeds 
             {where_clause}
@@ -155,7 +156,7 @@ async def get_rss_feeds(
                 url=row[2],
                 category=row[3],
                 is_active=row[4],
-                last_check=row[5],
+                last_checked=row[5],
                 last_success=row[6],
                 failure_count=row[7],
                 article_count=row[8],
@@ -167,11 +168,18 @@ async def get_rss_feeds(
         cursor.close()
         conn.close()
         
-        return RSSFeedList(
-            feeds=feeds,
-            total=total,
-            page=page,
-            per_page=per_page
+        return APIResponse(
+            success=True,
+            data={
+                "feeds": feeds,
+                "pagination": {
+                    "total": total,
+                    "page": page,
+                    "per_page": per_page,
+                    "total_pages": (total + per_page - 1) // per_page
+                }
+            },
+            message=f"Retrieved {len(feeds)} RSS feeds"
         )
         
     except Exception as e:
@@ -189,7 +197,7 @@ async def get_rss_feed(feed_id: int = Path(..., description="Feed ID")):
         
         cursor.execute("""
             SELECT 
-                id, name, url, category, is_active, last_check, last_success,
+                id, name, url, category, is_active, last_checked, last_success,
                 failure_count, article_count, created_at, updated_at
             FROM rss_feeds 
             WHERE id = %s
@@ -449,10 +457,10 @@ async def refresh_rss_feed(feed_id: int = Path(..., description="Feed ID")):
         if not cursor.fetchone():
             raise HTTPException(status_code=404, detail="RSS feed not found")
         
-        # Update last_check timestamp
+        # Update last_checked timestamp
         cursor.execute("""
             UPDATE rss_feeds 
-            SET last_check = %s, updated_at = %s
+            SET last_checked = %s, updated_at = %s
             WHERE id = %s
         """, (datetime.utcnow(), datetime.utcnow(), feed_id))
         
