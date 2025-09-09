@@ -23,7 +23,7 @@ import {
   CheckCircle as CheckIcon,
   Error as ErrorIcon,
   Warning as WarningIcon,
-  Health as HealthIcon
+  HealthAndSafety as HealthIcon
 } from '@mui/icons-material';
 import { apiService } from '../../services/apiService';
 

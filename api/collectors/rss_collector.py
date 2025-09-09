@@ -38,10 +38,10 @@ try:
 except ImportError:
     # Fallback configuration if config module not available
     DB_CONFIG = {
-        'host': os.getenv('DB_HOST', 'postgres'),
-        'database': os.getenv('DB_NAME', 'news_system'),
+        'host': os.getenv('DB_HOST', 'localhost'),
+        'database': os.getenv('DB_NAME', 'newsintelligence'),
         'user': os.getenv('DB_USER', 'newsapp'),
-        'password': os.getenv('DB_PASSWORD', ''),
+        'password': os.getenv('DB_PASSWORD', 'Database@***REDACTED-PURGED***'),
         'connect_timeout': 10,      # 10 second connection timeout
         'options': '-c statement_timeout=30000'  # 30 second query timeout
     }
@@ -124,12 +124,11 @@ def collect_rss_feeds() -> int:
                         else:
                             published_date = datetime.now()
                         
-                        # Insert article if it doesn't exist
+                        # Insert article
                         cur.execute("""
                             INSERT INTO articles
-                            (title, url, content, summary, published_date, created_at, source)
+                            (title, url, content, summary, published_at, created_at, source)
                             VALUES (%s, %s, %s, %s, %s, %s, %s)
-                            ON CONFLICT (url) DO NOTHING
                         """, (
                             title,
                             url,
@@ -230,9 +229,8 @@ def collect_rss_feed(feed_url: str, feed_name: str = "Unknown") -> int:
                 
                 cur.execute("""
                     INSERT INTO articles
-                    (title, url, content, summary, published_date, created_at, source)
+                    (title, url, content, summary, published_at, created_at, source)
                     VALUES (%s, %s, %s, %s, %s, %s, %s)
-                    ON CONFLICT (url) DO NOTHING
                 """, (
                     title, url, content, None, published_date, datetime.now(), feed_name
                 ))

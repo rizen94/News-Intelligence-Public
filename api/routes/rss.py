@@ -11,7 +11,8 @@ from enum import Enum
 from fastapi import APIRouter, HTTPException, Query, Path, Body
 from pydantic import BaseModel, Field
 
-from config.database import get_db_connection
+from database.connection import get_db
+from sqlalchemy import text
 from schemas.response_schemas import APIResponse, PaginatedResponse
 
 router = APIRouter()
@@ -46,7 +47,15 @@ class RSSFeedBase(BaseModel):
 
 class RSSFeedCreate(RSSFeedBase):
     """RSS feed creation model"""
-    pass
+    tier: int = Field(2, ge=1, le=3, description="Feed tier: 1=wire services, 2=institutions, 3=specialized")
+    priority: int = Field(5, ge=1, le=10, description="Processing priority: 1=highest, 10=lowest")
+    language: str = Field("en", max_length=10, description="Feed language")
+    country: Optional[str] = Field(None, max_length=100, description="Feed country")
+    description: Optional[str] = Field(None, description="Feed description")
+    subcategory: Optional[str] = Field(None, max_length=50, description="Feed subcategory")
+    status: str = Field("active", max_length=20, description="Feed status")
+    update_frequency: int = Field(30, ge=5, le=1440, description="Update frequency in minutes")
+    max_articles_per_update: int = Field(50, ge=1, le=1000, description="Maximum articles per update")
 
 class RSSFeedUpdate(BaseModel):
     """RSS feed update model"""
@@ -58,7 +67,19 @@ class RSSFeedUpdate(BaseModel):
 class RSSFeed(RSSFeedBase):
     """Complete RSS feed model"""
     id: int = Field(..., description="Feed ID")
-    last_checked: Optional[datetime] = Field(None, description="Last check timestamp")
+    tier: int = Field(..., description="Feed tier")
+    priority: int = Field(..., description="Processing priority")
+    language: str = Field(..., description="Feed language")
+    country: Optional[str] = Field(None, description="Feed country")
+    description: Optional[str] = Field(None, description="Feed description")
+    subcategory: Optional[str] = Field(None, description="Feed subcategory")
+    status: str = Field(..., description="Feed status")
+    update_frequency: int = Field(..., description="Update frequency in minutes")
+    max_articles_per_update: int = Field(..., description="Maximum articles per update")
+    success_rate: float = Field(0.0, description="Success rate percentage")
+    avg_response_time: int = Field(0, description="Average response time in seconds")
+    reliability_score: float = Field(0.0, description="Reliability score")
+    last_fetched: Optional[datetime] = Field(None, description="Last fetch timestamp")
     last_success: Optional[datetime] = Field(None, description="Last successful update")
     failure_count: int = Field(0, description="Number of failures")
     article_count: int = Field(0, description="Total articles collected")
@@ -138,7 +159,7 @@ async def get_rss_feeds(
         # Get feeds
         feeds_query = f"""
             SELECT 
-                id, name, url, category, is_active, last_checked, last_success,
+                id, name, url, category, is_active, last_fetched, last_success,
                 failure_count, article_count, created_at, updated_at
             FROM rss_feeds 
             {where_clause}
@@ -156,7 +177,7 @@ async def get_rss_feeds(
                 url=row[2],
                 category=row[3],
                 is_active=row[4],
-                last_checked=row[5],
+                last_fetched=row[5],
                 last_success=row[6],
                 failure_count=row[7],
                 article_count=row[8],
@@ -197,7 +218,7 @@ async def get_rss_feed(feed_id: int = Path(..., description="Feed ID")):
         
         cursor.execute("""
             SELECT 
-                id, name, url, category, is_active, last_checked, last_success,
+                id, name, url, category, is_active, last_fetched, last_success,
                 failure_count, article_count, created_at, updated_at
             FROM rss_feeds 
             WHERE id = %s
@@ -234,42 +255,58 @@ async def get_rss_feed(feed_id: int = Path(..., description="Feed ID")):
             detail=f"Failed to fetch RSS feed: {str(e)}"
         )
 
-@router.post("/feeds", response_model=RSSFeed)
+@router.post("/feeds", response_model=APIResponse)
 async def create_rss_feed(feed_data: RSSFeedCreate):
     """Create new RSS feed"""
     try:
-        conn = await get_db_connection()
-        cursor = conn.cursor()
-        
-        # Check if URL already exists
-        cursor.execute("SELECT id FROM rss_feeds WHERE url = %s", (feed_data.url,))
-        if cursor.fetchone():
-            raise HTTPException(status_code=400, detail="RSS feed with this URL already exists")
-        
-        # Insert new feed
-        cursor.execute("""
-            INSERT INTO rss_feeds (
-                name, url, category, is_active, created_at, updated_at
-            ) VALUES (
-                %s, %s, %s, %s, %s, %s
-            ) RETURNING id
-        """, (
-            feed_data.name,
-            feed_data.url,
-            feed_data.category,
-            feed_data.is_active,
-            datetime.utcnow(),
-            datetime.utcnow()
-        ))
-        
-        feed_id = cursor.fetchone()[0]
-        conn.commit()
-        
-        cursor.close()
-        conn.close()
-        
-        # Return created feed
-        return await get_rss_feed(feed_id)
+        db_gen = get_db()
+        db = next(db_gen)
+        try:
+            # Check if URL already exists
+            existing = db.execute(text("SELECT id FROM rss_feeds WHERE url = :url"), {"url": feed_data.url}).fetchone()
+            if existing:
+                raise HTTPException(status_code=400, detail="RSS feed with this URL already exists")
+            
+            # Insert new feed
+            result = db.execute(text("""
+                INSERT INTO rss_feeds (
+                    name, url, description, tier, priority, language, country, 
+                    category, subcategory, is_active, status, update_frequency, 
+                    max_articles_per_update, created_at, updated_at
+                ) VALUES (
+                    :name, :url, :description, :tier, :priority, :language, :country, 
+                    :category, :subcategory, :is_active, :status, :update_frequency, 
+                    :max_articles_per_update, :created_at, :updated_at
+                ) RETURNING id
+            """), {
+                "name": feed_data.name,
+                "url": feed_data.url,
+                "description": feed_data.description,
+                "tier": feed_data.tier,
+                "priority": feed_data.priority,
+                "language": feed_data.language,
+                "country": feed_data.country,
+                "category": feed_data.category,
+                "subcategory": feed_data.subcategory,
+                "is_active": feed_data.is_active,
+                "status": feed_data.status,
+                "update_frequency": feed_data.update_frequency,
+                "max_articles_per_update": feed_data.max_articles_per_update,
+                "created_at": datetime.utcnow(),
+                "updated_at": datetime.utcnow()
+            })
+            
+            feed_id = result.fetchone()[0]
+            db.commit()
+            
+            return APIResponse(
+                success=True,
+                message="RSS feed created successfully",
+                data={"feed_id": feed_id}
+            )
+            
+        finally:
+            db.close()
         
     except HTTPException:
         raise
@@ -457,10 +494,10 @@ async def refresh_rss_feed(feed_id: int = Path(..., description="Feed ID")):
         if not cursor.fetchone():
             raise HTTPException(status_code=404, detail="RSS feed not found")
         
-        # Update last_checked timestamp
+        # Update last_fetched timestamp
         cursor.execute("""
             UPDATE rss_feeds 
-            SET last_checked = %s, updated_at = %s
+            SET last_fetched = %s, updated_at = %s
             WHERE id = %s
         """, (datetime.utcnow(), datetime.utcnow(), feed_id))
         

@@ -1,62 +1,65 @@
-#!/usr/bin/env python3
 """
-Database Configuration Module for News Intelligence System v3.0
-FastAPI-compatible database connection management with robust connection pooling
+Database Configuration for News Intelligence System v3.1.0
+Production-ready database connection management
 """
 
 import os
-import logging
-import asyncio
 import psycopg2
+from psycopg2.extras import RealDictCursor
 from contextlib import asynccontextmanager
-from .simple_robust_database import db_manager, get_db_cursor, check_database_health
+import logging
 
 logger = logging.getLogger(__name__)
 
-def get_db_config():
-    """Get database configuration"""
-    return db_manager.config
+def get_database_config():
+    """Get database configuration from environment variables"""
+    return {
+        "host": os.getenv("DB_HOST", "news-system-postgres"),
+        "port": os.getenv("DB_PORT", "5432"),
+        "database": os.getenv("DB_NAME", "newsintelligence"),
+        "user": os.getenv("DB_USER", "newsapp"),
+        "password": os.getenv("DB_PASSWORD", "Database@***REDACTED-PURGED***")
+    }
 
+@asynccontextmanager
 async def get_db_connection():
-    """Get database connection for async operations"""
-    return db_manager.get_connection()
-
-async def init_database():
-    """Initialize database connection"""
+    """Get database connection context manager"""
+    config = get_database_config()
+    conn = None
     try:
-        # Initialize the robust database manager
-        if not db_manager._ensure_pool():
-            logger.error("Failed to initialize database connection pool")
-            return False
-        
-        # Test the connection
-        if db_manager.test_connection():
-            logger.info("Database connection established with robust pooling")
-            return True
-        else:
-            logger.error("Database connection test failed")
-            return False
+        conn = psycopg2.connect(
+            host=config["host"],
+            port=config["port"],
+            database=config["database"],
+            user=config["user"],
+            password=config["password"],
+            cursor_factory=RealDictCursor
+        )
+        yield conn
     except Exception as e:
-        logger.error(f"Database initialization failed: {e}")
-        return False
+        logger.error(f"Database connection error: {e}")
+        raise
+    finally:
+        if conn:
+            conn.close()
 
-def test_database_connection():
-    """Test database connection"""
-    return db_manager.test_connection()
-
-# New robust functions
-def get_robust_connection():
-    """Get a robust database connection with retry logic"""
-    return db_manager.get_connection()
-
-def execute_query(query: str, params: tuple = None):
-    """Execute a SELECT query with robust connection handling"""
-    return db_manager.execute_query(query, params)
-
-def execute_update(query: str, params: tuple = None):
-    """Execute an UPDATE/INSERT/DELETE query with robust connection handling"""
-    return db_manager.execute_update(query, params)
-
-def get_database_health():
-    """Get comprehensive database health status"""
-    return check_database_health()
+def get_db():
+    """Get database connection generator for FastAPI dependency injection"""
+    config = get_database_config()
+    conn = None
+    try:
+        conn = psycopg2.connect(
+            host=config["host"],
+            port=config["port"],
+            database=config["database"],
+            user=config["user"],
+            password=config["password"],
+            cursor_factory=RealDictCursor
+        )
+        yield conn
+    except Exception as e:
+        logger.error(f"Database connection error: {e}")
+        raise
+    finally:
+        if conn:
+            conn.close()

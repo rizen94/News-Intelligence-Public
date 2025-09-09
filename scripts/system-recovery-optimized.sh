@@ -67,7 +67,7 @@ graceful_shutdown() {
     log "Initiating graceful shutdown..."
     
     # Stop services in reverse order
-    docker compose -f docker-compose.optimized.yml down --timeout 30
+    docker-compose -f docker-compose.yml down --timeout 30
     
     # Clean up any orphaned containers
     docker container prune -f
@@ -81,7 +81,7 @@ fast_startup() {
     
     # Start core services first
     log "Starting database and cache..."
-    docker compose -f docker-compose.optimized.yml up -d news-system-postgres news-system-redis
+    docker-compose -f docker-compose.yml up -d news-system-postgres news-system-redis
     
     # Wait for core services to be healthy
     log "Waiting for core services to be ready..."
@@ -89,14 +89,14 @@ fast_startup() {
     
     # Start backend
     log "Starting backend service..."
-    docker compose -f docker-compose.optimized.yml up -d news-system-app
+    docker-compose -f docker-compose.yml up -d news-system-app
     
     # Wait for backend to be healthy
     health_check "Backend API" "http://localhost:8000/api/health/"
     
     # Start frontend
     log "Starting frontend service..."
-    docker compose -f docker-compose.optimized.yml up -d news-frontend news-nginx
+    docker-compose -f docker-compose.yml up -d news-frontend news-nginx
     
     # Wait for frontend to be healthy
     health_check "Frontend" "http://localhost:3001/"
@@ -104,7 +104,7 @@ fast_startup() {
     # Start monitoring (optional)
     if [ "$1" = "with-monitoring" ]; then
         log "Starting monitoring services..."
-        docker compose -f docker-compose.optimized.yml up -d news-system-prometheus news-system-grafana
+        docker-compose -f docker-compose.yml up -d news-system-prometheus news-system-grafana
     fi
     
     success "Fast startup completed"
@@ -145,7 +145,7 @@ system_monitoring() {
     
     # Service status
     echo "=== SERVICE STATUS ===" | tee -a $LOG_FILE
-    docker compose -f docker-compose.optimized.yml ps | tee -a $LOG_FILE
+    docker-compose -f docker-compose.yml ps | tee -a $LOG_FILE
     
     # Resource usage
     echo "=== RESOURCE USAGE ===" | tee -a $LOG_FILE
@@ -193,7 +193,7 @@ main() {
     log "Starting system recovery optimization for $PROJECT_NAME v3.0"
     
     # Graceful shutdown if running
-    if docker compose -f docker-compose.optimized.yml ps | grep -q "Up"; then
+    if docker-compose -f docker-compose.yml ps | grep -q "Up"; then
         graceful_shutdown
     fi
     

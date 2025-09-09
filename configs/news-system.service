@@ -7,10 +7,10 @@ Requires=docker.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-WorkingDirectory=/home/petes/news-system
-ExecStart=/home/petes/news-system/deploy.sh start
-ExecStop=/home/petes/news-system/deploy.sh stop
-ExecReload=/home/petes/news-system/deploy.sh restart
+WorkingDirectory=/home/pete/Documents/Projects/News Intelligence
+ExecStart=/home/pete/Documents/Projects/News Intelligence/scripts/system-recovery-optimized.sh start
+ExecStop=/home/pete/Documents/Projects/News Intelligence/scripts/system-recovery-optimized.sh shutdown
+ExecReload=/home/pete/Documents/Projects/News Intelligence/scripts/system-recovery-optimized.sh start
 TimeoutStartSec=300
 TimeoutStopSec=60
 
@@ -19,13 +19,13 @@ Restart=on-failure
 RestartSec=30
 
 # Security settings
-User=petes
-Group=petes
+User=pete
+Group=pete
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/home/petes/news-system
+ReadWritePaths=/home/pete/Documents/Projects/News Intelligence
 
 [Install]
 WantedBy=multi-user.target

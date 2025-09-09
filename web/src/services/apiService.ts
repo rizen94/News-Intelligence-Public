@@ -37,6 +37,7 @@ export interface Article {
   language: string;
   word_count: number;
   reading_time: number;
+  feed_id?: number;
 }
 
 export interface ArticleList {
@@ -64,18 +65,21 @@ export interface RSSFeed {
   name: string;
   url: string;
   description?: string;
-  category?: string;
+  tier: number;
+  priority: number;
+  language: string;
+  country?: string;
+  category: string;
+  subcategory?: string;
   is_active: boolean;
-  last_checked?: string;
+  status: string;
+  update_frequency: number;
+  max_articles_per_update: number;
+  success_rate: number;
+  avg_response_time: number;
+  reliability_score: number;
   created_at: string;
   updated_at: string;
-  last_success?: string;
-  last_error?: string;
-  error_count: number;
-  failure_count: number;
-  article_count: number;
-  last_article_date?: string;
-  error_message?: string;
 }
 
 export interface HealthStatus {
@@ -235,6 +239,11 @@ class APIService {
 
   async getRSSStats(): Promise<APIResponse<any>> {
     return this.request<any>('/rss/feeds/stats/overview');
+  }
+
+  // Dashboard API
+  async getDashboard(): Promise<APIResponse<any>> {
+    return this.request<any>('/dashboard/');
   }
 
   // Health API

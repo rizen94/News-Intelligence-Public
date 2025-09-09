@@ -36,7 +36,7 @@ import {
   Timeline as TimelineIcon,
   Analytics as AnalyticsIcon,
   Settings as SettingsIcon,
-  Health as HealthIcon,
+  HealthAndSafety as HealthIcon,
   Refresh as RefreshIcon,
   Close as CloseIcon
 } from '@mui/icons-material';
@@ -120,19 +120,15 @@ function App() {
     try {
       setAppState(prev => ({ ...prev, loading: true, error: null }));
 
-      // Load system health, article stats, and RSS stats in parallel
-      const [healthResponse, articleStatsResponse, rssStatsResponse] = await Promise.all([
-        apiService.getSystemHealth(),
-        apiService.getArticleStats(),
-        apiService.getRSSStats()
-      ]);
+      // Load dashboard data which contains all the information we need
+      const dashboardResponse = await apiService.getDashboard();
 
       setAppState({
         loading: false,
         error: null,
-        systemHealth: healthResponse.data,
-        articleStats: articleStatsResponse.data,
-        rssStats: rssStatsResponse.data
+        systemHealth: dashboardResponse.data.system_health,
+        articleStats: dashboardResponse.data.article_stats,
+        rssStats: dashboardResponse.data.rss_stats
       });
     } catch (error) {
       console.error('Error loading system data:', error);

@@ -12,7 +12,7 @@ import os
 # Database configuration
 DATABASE_URL = os.getenv(
     "DATABASE_URL", 
-    "postgresql://newsapp:Database@***REDACTED-PURGED***@news-system-postgres:5432/newsintelligence"
+    "postgresql://newsapp:Database%40***REDACTED-PURGED***@localhost:5432/newsintelligence"
 )
 
 # Create engine
@@ -37,3 +37,23 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
+
+def get_db_config() -> dict:
+    """Get database configuration for psycopg2"""
+    return {
+        "host": os.getenv("DB_HOST", "localhost"),
+        "database": os.getenv("DB_NAME", "newsintelligence"),
+        "user": os.getenv("DB_USER", "newsapp"),
+        "password": os.getenv("DB_PASSWORD", "Database@***REDACTED-PURGED***"),
+        "port": os.getenv("DB_PORT", "5432")
+    }
+
+def get_sqlalchemy_config() -> dict:
+    """Get database configuration for SQLAlchemy"""
+    return {
+        "url": DATABASE_URL,
+        "pool_pre_ping": True,
+        "pool_recycle": 300,
+        "pool_size": 10,
+        "max_overflow": 20
+    }

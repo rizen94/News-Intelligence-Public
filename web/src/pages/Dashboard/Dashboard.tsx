@@ -21,7 +21,7 @@ import {
   Article as ArticleIcon,
   RssFeed as RssFeedIcon,
   TrendingUp as TrendingUpIcon,
-  Health as HealthIcon,
+  HealthAndSafety as HealthIcon,
   CheckCircle as CheckCircleIcon,
   Error as ErrorIcon,
   Warning as WarningIcon

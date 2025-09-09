@@ -33,7 +33,7 @@ import {
   Delete as DeleteIcon,
   PlayArrow as PlayIcon,
   Pause as PauseIcon,
-  TestTube as TestIcon,
+  Science as TestIcon,
   CheckCircle as CheckIcon,
   Error as ErrorIcon
 } from '@mui/icons-material';

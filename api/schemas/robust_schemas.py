@@ -8,7 +8,7 @@ from typing import List, Optional, Dict, Any, Union
 from datetime import datetime
 from enum import Enum
 
-# Base Response Schema
+# Base Response Schema - Standardized for all API endpoints
 class APIResponse(BaseModel):
     success: bool = Field(..., description="Request success status")
     data: Optional[Any] = Field(None, description="Response data")
@@ -16,6 +16,90 @@ class APIResponse(BaseModel):
     error: Optional[str] = Field(None, description="Error message if any")
     meta: Optional[Dict[str, Any]] = Field(None, description="Additional metadata")
     timestamp: datetime = Field(default_factory=datetime.utcnow, description="Response timestamp")
+    
+    class Config:
+        json_encoders = {
+            datetime: lambda v: v.isoformat() if v else None
+        }
+
+# Pagination metadata for list endpoints
+class PaginationMeta(BaseModel):
+    page: int = Field(..., description="Current page number")
+    per_page: int = Field(..., description="Items per page")
+    total: int = Field(..., description="Total number of items")
+    total_pages: int = Field(..., description="Total number of pages")
+    has_next: bool = Field(..., description="Whether there is a next page")
+    has_prev: bool = Field(..., description="Whether there is a previous page")
+
+# Filter metadata
+class FilterMeta(BaseModel):
+    applied_filters: Dict[str, Any] = Field(default_factory=dict, description="Applied filters")
+    available_filters: Dict[str, List[str]] = Field(default_factory=dict, description="Available filter options")
+
+# Standardized error response
+class ErrorResponse(BaseModel):
+    success: bool = Field(False, description="Always false for errors")
+    data: Optional[Any] = Field(None, description="Null for errors")
+    error: str = Field(..., description="Error message")
+    error_code: Optional[str] = Field(None, description="Error code for programmatic handling")
+    details: Optional[Dict[str, Any]] = Field(None, description="Additional error details")
+    timestamp: datetime = Field(default_factory=datetime.utcnow, description="Error timestamp")
+    
+    class Config:
+        json_encoders = {
+            datetime: lambda v: v.isoformat() if v else None
+        }
+
+# Utility functions for creating standardized responses
+def create_success_response(data: Any, message: str = None, meta: Dict[str, Any] = None) -> APIResponse:
+    """Create a standardized success response"""
+    return APIResponse(
+        success=True,
+        data=data,
+        message=message or "Request successful",
+        meta=meta
+    )
+
+def create_error_response(error: str, error_code: str = None, details: Dict[str, Any] = None) -> ErrorResponse:
+    """Create a standardized error response"""
+    return ErrorResponse(
+        error=error,
+        error_code=error_code,
+        details=details
+    )
+
+def create_paginated_response(
+    data: List[Any], 
+    page: int, 
+    per_page: int, 
+    total: int,
+    message: str = None,
+    filters: FilterMeta = None
+) -> APIResponse:
+    """Create a standardized paginated response"""
+    total_pages = (total + per_page - 1) // per_page  # Ceiling division
+    has_next = page < total_pages
+    has_prev = page > 1
+    
+    pagination = PaginationMeta(
+        page=page,
+        per_page=per_page,
+        total=total,
+        total_pages=total_pages,
+        has_next=has_next,
+        has_prev=has_prev
+    )
+    
+    meta = {"pagination": pagination.dict()}
+    if filters:
+        meta["filters"] = filters.dict()
+    
+    return APIResponse(
+        success=True,
+        data=data,
+        message=message or f"Retrieved {len(data)} items",
+        meta=meta
+    )
 
 # Article Schemas (aligned with articles table)
 class ArticleBase(BaseModel):
@@ -75,34 +159,40 @@ class ArticleList(BaseModel):
     limit: int = Field(..., description="Items per page")
     pages: int = Field(..., description="Total pages")
 
-# Story Timeline Schemas (aligned with story_timelines table)
+# Story Timeline Schemas (aligned with story_threads table)
 class StoryTimelineBase(BaseModel):
-    story_id: str = Field(..., min_length=1, max_length=255, description="Story identifier")
-    title: str = Field(..., min_length=1, max_length=500, description="Story title")
+    title: str = Field(..., min_length=1, max_length=255, description="Story title")
     summary: Optional[str] = Field(None, description="Story summary")
-    status: str = Field(default="developing", description="Story status")
-    sentiment: str = Field(default="neutral", description="Story sentiment")
-    impact_level: str = Field(default="medium", description="Impact level")
-    confidence_score: float = Field(default=0.0, ge=0.0, le=1.0, description="Confidence score")
-    sources_count: int = Field(default=0, ge=0, description="Number of sources")
+    status: str = Field(default="active", description="Story status")
+    priority_level_id: Optional[int] = Field(None, description="Priority level ID")
 
 class StoryTimelineCreate(StoryTimelineBase):
     pass
 
 class StoryTimelineUpdate(BaseModel):
-    title: Optional[str] = Field(None, min_length=1, max_length=500)
+    title: Optional[str] = Field(None, min_length=1, max_length=255)
     summary: Optional[str] = None
     status: Optional[str] = None
-    sentiment: Optional[str] = None
-    impact_level: Optional[str] = None
-    confidence_score: Optional[float] = Field(None, ge=0.0, le=1.0)
-    sources_count: Optional[int] = Field(None, ge=0)
+    priority_level_id: Optional[int] = None
 
 class StoryTimeline(StoryTimelineBase):
-    id: int = Field(..., description="Timeline ID")
-    last_updated: datetime = Field(..., description="Last update timestamp")
+    id: int = Field(..., description="Story thread ID")
     created_at: datetime = Field(..., description="Creation timestamp")
     updated_at: datetime = Field(..., description="Last update timestamp")
+
+# Storyline-Article Relationship Schema
+class StorylineArticleBase(BaseModel):
+    storyline_id: int = Field(..., description="Storyline ID")
+    article_id: int = Field(..., description="Article ID")
+    relevance_score: float = Field(default=0.0, ge=0.0, le=1.0, description="Relevance score")
+    importance_score: float = Field(default=0.0, ge=0.0, le=1.0, description="Importance score")
+
+class StorylineArticleCreate(StorylineArticleBase):
+    pass
+
+class StorylineArticle(StorylineArticleBase):
+    id: int = Field(..., description="Relationship ID")
+    created_at: datetime = Field(..., description="Creation timestamp")
 
 # Story Consolidation Schemas (aligned with story_consolidations table)
 class StoryConsolidationBase(BaseModel):
@@ -136,34 +226,45 @@ class StoryConsolidation(StoryConsolidationBase):
 
 # RSS Feed Schemas (aligned with rss_feeds table)
 class RSSFeedBase(BaseModel):
-    name: str = Field(..., min_length=1, max_length=200, description="Feed name")
+    name: str = Field(..., min_length=1, max_length=255, description="Feed name")
     url: str = Field(..., description="Feed URL")
     description: Optional[str] = Field(None, description="Feed description")
-    category: Optional[str] = Field(None, description="Feed category")
+    tier: int = Field(..., ge=1, le=3, description="Feed tier: 1=wire services, 2=institutions, 3=specialized")
+    priority: int = Field(default=5, ge=1, le=10, description="Processing priority: 1=highest, 10=lowest")
+    language: str = Field(default="en", max_length=10, description="Feed language")
+    country: Optional[str] = Field(None, max_length=100, description="Feed country")
+    category: str = Field(..., max_length=50, description="Feed category")
+    subcategory: Optional[str] = Field(None, max_length=50, description="Feed subcategory")
     is_active: bool = Field(default=True, description="Feed active status")
+    status: str = Field(default="active", max_length=20, description="Feed status")
+    update_frequency: int = Field(default=30, ge=5, le=1440, description="Update frequency in minutes")
+    max_articles_per_update: int = Field(default=50, ge=1, le=1000, description="Maximum articles per update")
 
 class RSSFeedCreate(RSSFeedBase):
     pass
 
 class RSSFeedUpdate(BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=200)
+    name: Optional[str] = Field(None, min_length=1, max_length=255)
     url: Optional[str] = None
     description: Optional[str] = None
-    category: Optional[str] = None
+    tier: Optional[int] = Field(None, ge=1, le=3)
+    priority: Optional[int] = Field(None, ge=1, le=10)
+    language: Optional[str] = Field(None, max_length=10)
+    country: Optional[str] = Field(None, max_length=100)
+    category: Optional[str] = Field(None, max_length=50)
+    subcategory: Optional[str] = Field(None, max_length=50)
     is_active: Optional[bool] = None
+    status: Optional[str] = Field(None, max_length=20)
+    update_frequency: Optional[int] = Field(None, ge=5, le=1440)
+    max_articles_per_update: Optional[int] = Field(None, ge=1, le=1000)
 
 class RSSFeed(RSSFeedBase):
     id: int = Field(..., description="Feed ID")
-    last_checked: Optional[datetime] = Field(None, description="Last check timestamp")
+    success_rate: float = Field(default=0.0, ge=0.0, le=100.0, description="Success rate percentage")
+    avg_response_time: int = Field(default=0, ge=0, description="Average response time in seconds")
+    reliability_score: float = Field(default=0.0, ge=0.0, le=1.0, description="Reliability score")
     created_at: datetime = Field(..., description="Creation timestamp")
     updated_at: datetime = Field(..., description="Last update timestamp")
-    last_success: Optional[datetime] = Field(None, description="Last successful fetch")
-    last_error: Optional[str] = Field(None, description="Last error message")
-    error_count: int = Field(default=0, ge=0, description="Error count")
-    failure_count: int = Field(default=0, ge=0, description="Failure count")
-    article_count: int = Field(default=0, ge=0, description="Article count")
-    last_article_date: Optional[datetime] = Field(None, description="Last article date")
-    error_message: Optional[str] = Field(None, description="Current error message")
 
 # AI Analysis Schemas (aligned with ai_analysis table)
 class AIAnalysisBase(BaseModel):
