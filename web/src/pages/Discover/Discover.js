@@ -1,4 +1,4 @@
-import { Search as SearchIcon } from '@mui/icons-material';
+import { Search } from '@mui/icons-material';
 import { Box, Typography, Paper } from '@mui/material';
 import React from 'react';
 
@@ -10,7 +10,7 @@ const Discover = () => {
       </Typography>
 
       <Paper sx={{ p: 4, textAlign: 'center' }}>
-        <SearchIcon sx={{ fontSize: 64, color: 'text.secondary', mb: 2 }} />
+        <Search sx={{ fontSize: 64, color: 'text.secondary', mb: 2 }} />
         <Typography variant="h6" color="text.secondary">
           Content Discovery
         </Typography>

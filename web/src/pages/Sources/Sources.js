@@ -1,5 +1,5 @@
 import {
-  RssFeed as SourceIcon,
+  RssFeed as Source,
   CheckCircle as HealthyIcon,
   Warning as WarningIcon,
   Error as ErrorIcon,

@@ -2,11 +2,11 @@ import {
   Close as CloseIcon,
   OpenInNew as OpenInNewIcon,
   Share as ShareIcon,
-  Bookmark as BookmarkIcon,
-  BookmarkBorder as BookmarkBorderIcon,
+  Bookmark,
+  BookmarkBorder,
   Timeline as TimelineIcon,
   Psychology as PsychologyIcon,
-  Source as SourceIcon,
+  Source,
   CalendarToday as CalendarIcon,
   Person as PersonIcon,
   Language as LanguageIcon,
@@ -237,7 +237,7 @@ const ArticleReader = ({ article, open, onClose, onAddToStoryline }) => {
             </Typography>
             <Box>
               <IconButton onClick={handleBookmark} size="small">
-                {isBookmarked ? <BookmarkIcon color="primary" /> : <BookmarkBorderIcon />}
+                {isBookmarked ? <Bookmark color="primary" /> : <BookmarkBorder />}
               </IconButton>
               <IconButton onClick={handleShare} size="small">
                 <ShareIcon />
@@ -265,7 +265,7 @@ const ArticleReader = ({ article, open, onClose, onAddToStoryline }) => {
           <Paper elevation={1} sx={{ p: 2, mb: 3, bgcolor: 'grey.50' }}>
             <Box display="flex" flexWrap="wrap" gap={1} mb={2}>
               <Chip
-                icon={<SourceIcon />}
+                icon={<Source />}
                 label={article.source}
                 size="small"
                 color="primary"

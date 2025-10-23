@@ -6,18 +6,18 @@ import {
   AutoAwesome as AutoAwesomeIcon,
   Speed as SpeedIcon,
   Memory as MemoryIcon,
-  Analytics as AnalyticsIcon,
+  Analytics,
   Insights as InsightsIcon,
   Warning as WarningIcon,
   CheckCircle as CheckCircleIcon,
   Error as ErrorIcon,
   Info as InfoIcon,
-  Refresh as RefreshIcon,
-  FilterList as FilterIcon,
-  Search as SearchIcon,
+  Refresh,
+  FilterList,
+  Search,
   Download as DownloadIcon,
   Share as ShareIcon,
-  Bookmark as BookmarkIcon,
+  Bookmark,
   Star as StarIcon,
   Flag as FlagIcon,
 } from '@mui/icons-material';
@@ -298,7 +298,7 @@ const Intelligence = () => {
           </FormControl>
           <Button
             variant="outlined"
-            startIcon={<RefreshIcon />}
+            startIcon={<Refresh />}
             onClick={fetchIntelligenceData}
             disabled={loading}
           >
@@ -368,7 +368,7 @@ const Intelligence = () => {
             <Tab label="Patterns" icon={<AssessmentIcon />} />
             <Tab label="Anomalies" icon={<WarningIcon />} />
             <Tab label="Recommendations" icon={<AutoAwesomeIcon />} />
-            <Tab label="Analysis" icon={<AnalyticsIcon />} />
+            <Tab label="Analysis" icon={<Analytics />} />
           </Tabs>
         </Box>
 

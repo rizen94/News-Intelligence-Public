@@ -1,20 +1,20 @@
 import {
-  Add as AddIcon,
+  Add,
   Timeline as TimelineIcon,
-  Article as ArticleIcon,
+  Article,
   TrendingUp as TrendingUpIcon,
   Psychology as PsychologyIcon,
   Assessment as AssessmentIcon,
-  Refresh as RefreshIcon,
-  Visibility as VisibilityIcon,
-  Edit as EditIcon,
+  Refresh,
+  Visibility,
+  Edit,
   Share as ShareIcon,
-  Bookmark as BookmarkIcon,
+  Bookmark,
   AutoAwesome as AutoAwesomeIcon,
-  Schedule as ScheduleIcon,
+  Schedule,
   Group as GroupIcon,
-  Analytics as AnalyticsIcon,
-  ExpandMore as ExpandMoreIcon,
+  Analytics,
+  ExpandMore,
   PlayArrow as PlayArrowIcon,
   CheckCircle as CheckCircleIcon,
   Warning as WarningIcon,
@@ -179,7 +179,7 @@ const StorylineDashboard = () => {
         <Box sx={{ display: 'flex', gap: 2 }}>
           <Button
             variant="outlined"
-            startIcon={<RefreshIcon />}
+            startIcon={<Refresh />}
             onClick={loadDashboardData}
             disabled={loading}
           >
@@ -187,7 +187,7 @@ const StorylineDashboard = () => {
           </Button>
           <Button
             variant="contained"
-            startIcon={<AddIcon />}
+            startIcon={<Add />}
             onClick={handleCreateStoryline}
             sx={{ minWidth: 160 }}
           >
@@ -231,14 +231,14 @@ const StorylineDashboard = () => {
                   <Box sx={{ display: 'flex', gap: 2, justifyContent: 'center' }}>
                     <Button
                       variant="contained"
-                      startIcon={<AddIcon />}
+                      startIcon={<Add />}
                       onClick={handleCreateStoryline}
                     >
                       Create Storyline
                     </Button>
                     <Button
                       variant="outlined"
-                      startIcon={<ArticleIcon />}
+                      startIcon={<Article />}
                       onClick={() => navigate('/articles')}
                     >
                       Browse Articles
@@ -296,7 +296,7 @@ const StorylineDashboard = () => {
                               </Typography>
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                  <ArticleIcon fontSize="small" />
+                                  <Article fontSize="small" />
                                   <Typography variant="caption">
                                     {storyline.article_count || 0} articles
                                   </Typography>
@@ -323,12 +323,12 @@ const StorylineDashboard = () => {
                                 size="small"
                                 onClick={() => handleViewStoryline(storyline.id)}
                               >
-                                <VisibilityIcon />
+                                <Visibility />
                               </IconButton>
                             </Tooltip>
                             <Tooltip title="Edit">
                               <IconButton size="small">
-                                <EditIcon />
+                                <Edit />
                               </IconButton>
                             </Tooltip>
                             <Tooltip title="Share">
@@ -356,7 +356,7 @@ const StorylineDashboard = () => {
               <Card>
                 <CardContent>
                   <Typography variant="h6" gutterBottom>
-                    <AnalyticsIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
+                    <Analytics sx={{ mr: 1, verticalAlign: 'middle' }} />
                     System Overview
                   </Typography>
                   {systemStats ? (
@@ -397,7 +397,7 @@ const StorylineDashboard = () => {
                 <CardContent>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                     <Typography variant="h6">
-                      <ArticleIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
+                      <Article sx={{ mr: 1, verticalAlign: 'middle' }} />
                       Recent Articles
                     </Typography>
                     <Button
@@ -501,7 +501,7 @@ const StorylineDashboard = () => {
         }}
         onClick={handleCreateStoryline}
       >
-        <AddIcon />
+        <Add />
       </Fab>
     </Box>
   );

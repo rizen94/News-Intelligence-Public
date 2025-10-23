@@ -1,23 +1,23 @@
 import {
-  Search as SearchIcon,
-  FilterList as FilterIcon,
-  Refresh as RefreshIcon,
+  Search,
+  FilterList,
+  Refresh,
   Timeline as TimelineIcon,
   TrendingUp as TrendingUpIcon,
-  Schedule as ScheduleIcon,
+  Schedule,
   Psychology as PsychologyIcon,
   AutoAwesome as AutoAwesomeIcon,
-  Visibility as VisibilityIcon,
+  Visibility,
   Share as ShareIcon,
-  Bookmark as BookmarkIcon,
-  BookmarkBorder as BookmarkBorderIcon,
+  Bookmark,
+  BookmarkBorder,
   Sort as SortIcon,
-  ViewList as ViewListIcon,
-  ViewModule as ViewModuleIcon,
-  ExpandMore as ExpandMoreIcon,
-  Article as ArticleIcon,
+  ViewList,
+  ViewModule,
+  ExpandMore,
+  Article,
   Group as GroupIcon,
-  Analytics as AnalyticsIcon,
+  Analytics,
   Assessment as AssessmentIcon,
   History as HistoryIcon,
   AutoAwesome as PredictionIcon,
@@ -182,7 +182,7 @@ const EnhancedStorylines = () => {
     case 'health': return <PersonIcon />;
     case 'education': return <SchoolIcon />;
     case 'employment': return <WorkIcon />;
-    default: return <ArticleIcon />;
+    default: return <Article />;
     }
   };
 
@@ -222,8 +222,8 @@ const EnhancedStorylines = () => {
             sx={{ ml: 1 }}
           >
             {bookmarkedStorylines.has(storyline.id) ?
-              <BookmarkIcon color="primary" /> :
-              <BookmarkBorderIcon />
+              <Bookmark color="primary" /> :
+              <BookmarkBorder />
             }
           </IconButton>
         </Box>
@@ -269,7 +269,7 @@ const EnhancedStorylines = () => {
 
         <Box display="flex" alignItems="center" justifyContent="space-between" mb={1}>
           <Box display="flex" alignItems="center" gap={1}>
-            <ArticleIcon fontSize="small" color="action" />
+            <Article fontSize="small" color="action" />
             <Typography variant="caption" color="text.secondary">
               {storyline.article_count || 0} articles
             </Typography>
@@ -292,7 +292,7 @@ const EnhancedStorylines = () => {
       <CardActions sx={{ p: 2, pt: 0 }}>
         <Button
           size="small"
-          startIcon={<VisibilityIcon />}
+          startIcon={<Visibility />}
           onClick={() => toggleExpanded(storyline.id)}
         >
           {expandedStoryline === storyline.id ? 'Hide Details' : 'View Details'}
@@ -359,7 +359,7 @@ const EnhancedStorylines = () => {
               </Typography>
               <Box display="flex" alignItems="center" gap={2}>
                 <Box display="flex" alignItems="center" gap={0.5}>
-                  <ArticleIcon fontSize="small" />
+                  <Article fontSize="small" />
                   <Typography variant="caption">
                     {storyline.article_count || 0} articles
                   </Typography>
@@ -383,13 +383,13 @@ const EnhancedStorylines = () => {
               onClick={() => toggleBookmark(storyline.id)}
             >
               {bookmarkedStorylines.has(storyline.id) ?
-                <BookmarkIcon color="primary" /> :
-                <BookmarkBorderIcon />
+                <Bookmark color="primary" /> :
+                <BookmarkBorder />
               }
             </IconButton>
             <Button
               size="small"
-              startIcon={<VisibilityIcon />}
+              startIcon={<Visibility />}
               onClick={() => toggleExpanded(storyline.id)}
             >
               {expandedStoryline === storyline.id ? 'Hide' : 'Details'}
@@ -447,12 +447,12 @@ const EnhancedStorylines = () => {
         <Box display="flex" gap={2} alignItems="center">
           <Tooltip title="Refresh Storylines">
             <IconButton onClick={handleRefresh} disabled={loading}>
-              <RefreshIcon />
+              <Refresh />
             </IconButton>
           </Tooltip>
           <Button
             variant={viewMode === 'grid' ? 'contained' : 'outlined'}
-            startIcon={<ViewModuleIcon />}
+            startIcon={<ViewModule />}
             onClick={() => setViewMode('grid')}
             size="small"
           >
@@ -460,7 +460,7 @@ const EnhancedStorylines = () => {
           </Button>
           <Button
             variant={viewMode === 'list' ? 'contained' : 'outlined'}
-            startIcon={<ViewListIcon />}
+            startIcon={<ViewList />}
             onClick={() => setViewMode('list')}
             size="small"
           >
@@ -481,7 +481,7 @@ const EnhancedStorylines = () => {
               InputProps={{
                 startAdornment: (
                   <InputAdornment position="start">
-                    <SearchIcon />
+                    <Search />
                   </InputAdornment>
                 ),
               }}
@@ -541,7 +541,7 @@ const EnhancedStorylines = () => {
             <Button
               fullWidth
               variant="outlined"
-              startIcon={<FilterIcon />}
+              startIcon={<FilterList />}
               onClick={() => {
                 setSearchQuery('');
                 setFilterStatus('');

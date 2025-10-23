@@ -1,8 +1,8 @@
 import {
   ArrowBack as ArrowBackIcon,
   Timeline as TimelineIcon,
-  Article as ArticleIcon,
-  Edit as EditIcon,
+  Article,
+  Edit,
 } from '@mui/icons-material';
 import {
   Box,
@@ -129,7 +129,7 @@ const StorylineDetail = () => {
         >
           View Timeline
         </Button>
-        <Button startIcon={<EditIcon />} variant="outlined">
+        <Button startIcon={<Edit />} variant="outlined">
           Edit Storyline
         </Button>
       </Box>
@@ -176,7 +176,7 @@ const StorylineDetail = () => {
           <Card>
             <CardContent>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-                <ArticleIcon color="primary" />
+                <Article color="primary" />
                 <Typography variant="h6">Articles in this Storyline</Typography>
               </Box>
 

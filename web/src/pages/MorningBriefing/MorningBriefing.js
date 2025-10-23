@@ -1,9 +1,9 @@
 import {
-  Schedule as ScheduleIcon,
+  Schedule,
   TrendingUp as TrendingUpIcon,
-  Article as ArticleIcon,
+  Article,
   Timeline as TimelineIcon,
-  Refresh as RefreshIcon,
+  Refresh,
 } from '@mui/icons-material';
 import {
   Box,
@@ -101,7 +101,7 @@ const MorningBriefing = () => {
         </Typography>
         <Button
           variant="outlined"
-          startIcon={<RefreshIcon />}
+          startIcon={<Refresh />}
           onClick={loadBriefing}
         >
           Refresh
@@ -114,7 +114,7 @@ const MorningBriefing = () => {
           <Card>
             <CardContent>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
-                <ScheduleIcon color="primary" />
+                <Schedule color="primary" />
                 <Typography variant="h5">
                   {briefing?.date} - News Intelligence Briefing
                 </Typography>
@@ -131,7 +131,7 @@ const MorningBriefing = () => {
           <Card>
             <CardContent>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-                <ArticleIcon color="primary" />
+                <Article color="primary" />
                 <Typography variant="h6">Top Stories</Typography>
               </Box>
               {briefing?.topStories?.length > 0 ? (

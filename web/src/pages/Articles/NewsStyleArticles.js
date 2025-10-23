@@ -1,16 +1,16 @@
 import {
-  Article as ArticleIcon,
-  Search as SearchIcon,
+  Article,
+  Search,
   OpenInNew as ViewIcon,
   AutoAwesome,
-  Refresh as RefreshIcon,
+  Refresh,
   TrendingUp as TrendingUpIcon,
   GroupWork as ClusterIcon,
   Business as BusinessIcon,
-  FilterList as FilterIcon,
+  FilterList,
   Person as PersonIcon,
   LocationOn as LocationIcon,
-  Schedule as ScheduleIcon,
+  Schedule,
 } from '@mui/icons-material';
 import {
   Box,
@@ -173,7 +173,7 @@ const NewsStyleArticles = () => {
     if (topics.length === 0) {
       return (
         <Box display="flex" flexDirection="column" alignItems="center" py={8}>
-          <ArticleIcon sx={{ fontSize: 80, color: 'action.disabled', mb: 2 }} />
+          <Article sx={{ fontSize: 80, color: 'action.disabled', mb: 2 }} />
           <Typography variant="h5" color="textSecondary" gutterBottom>
             No articles found
           </Typography>
@@ -330,7 +330,7 @@ const NewsStyleArticles = () => {
           <Card>
             <CardContent>
               <Box display="flex" alignItems="center" gap={2}>
-                <ArticleIcon sx={{ fontSize: 40, color: 'primary.main' }} />
+                <Article sx={{ fontSize: 40, color: 'primary.main' }} />
                 <Box>
                   <Typography variant="h4" fontWeight="bold">{articles.length}</Typography>
                   <Typography variant="body2" color="textSecondary">Total Articles</Typography>
@@ -402,7 +402,7 @@ const NewsStyleArticles = () => {
           </Typography>
           <Button
             variant="outlined"
-            startIcon={<RefreshIcon />}
+            startIcon={<Refresh />}
             onClick={loadData}
             disabled={loading}
           >
@@ -420,7 +420,7 @@ const NewsStyleArticles = () => {
       {/* Tabs */}
       <Box sx={{ mb: 3 }}>
         <Tabs value={activeTab} onChange={(e, newValue) => setActiveTab(newValue)}>
-          <Tab label="News Grid" icon={<ArticleIcon />} />
+          <Tab label="News Grid" icon={<Article />} />
           <Tab label="Statistics" icon={<TrendingUpIcon />} />
         </Tabs>
       </Box>
@@ -429,7 +429,7 @@ const NewsStyleArticles = () => {
       {activeTab === 0 && (
         <Paper sx={{ p: 3, mb: 3 }}>
           <Typography variant="h6" gutterBottom>
-            <FilterIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
+            <FilterList sx={{ mr: 1, verticalAlign: 'middle' }} />
             Filters
           </Typography>
           <Grid container spacing={2}>
@@ -443,7 +443,7 @@ const NewsStyleArticles = () => {
                 InputProps={{
                   startAdornment: (
                     <InputAdornment position="start">
-                      <SearchIcon />
+                      <Search />
                     </InputAdornment>
                   ),
                 }}

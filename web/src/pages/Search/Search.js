@@ -1,6 +1,6 @@
 import {
-  Search as SearchIcon,
-  Article as ArticleIcon,
+  Search,
+  Article as Article,
   GroupWork as ClusterIcon,
   Person as PersonIcon,
 } from '@mui/icons-material';
@@ -47,7 +47,7 @@ export default function Search() {
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
                 InputProps={{
-                  startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} />,
+                  startAdornment: <Search sx={{ mr: 1, color: 'text.secondary' }} />,
                 }}
               />
             </Grid>
@@ -56,7 +56,7 @@ export default function Search() {
                 variant="contained"
                 onClick={handleSearch}
                 fullWidth
-                startIcon={<SearchIcon />}
+                startIcon={<Search />}
                 disabled={!query.trim()}
               >
                 Search
@@ -84,7 +84,7 @@ export default function Search() {
                 <Card>
                   <CardContent>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                      {result.type === 'article' && <ArticleIcon />}
+                      {result.type === 'article' && <Article />}
                       {result.type === 'cluster' && <ClusterIcon />}
                       {result.type === 'entity' && <PersonIcon />}
                       <Typography variant="h6">

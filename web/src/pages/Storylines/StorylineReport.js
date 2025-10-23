@@ -39,16 +39,16 @@ import {
 import {
   ArrowBack as ArrowBackIcon,
   Timeline as TimelineIcon,
-  Article as ArticleIcon,
+  Article,
   Psychology as PsychologyIcon,
-  Source as SourceIcon,
+  Source,
   History as HistoryIcon,
-  Refresh as RefreshIcon,
+  Refresh,
   AutoAwesome as AutoAwesomeIcon,
   TrendingUp as TrendingUpIcon,
   TrendingDown as TrendingDownIcon,
   TrendingFlat as TrendingFlatIcon,
-  ExpandMore as ExpandMoreIcon,
+  ExpandMore,
 } from '@mui/icons-material';
 import { useParams, useNavigate } from 'react-router-dom';
 import apiService from '../../services/apiService.ts';
@@ -300,7 +300,7 @@ const StorylineReport = () => {
         <Box display="flex" gap={2}>
           <Button
             variant="outlined"
-            startIcon={<RefreshIcon />}
+            startIcon={<Refresh />}
             onClick={loadStorylineReport}
             disabled={loading}
           >
@@ -397,7 +397,7 @@ const StorylineReport = () => {
           <Card sx={{ mt: 3 }}>
             <CardContent>
               <Box display="flex" alignItems="center" gap={1} mb={2}>
-                <ArticleIcon color="primary" />
+                <Article color="primary" />
                 <Typography variant="h6">Contributing Articles ({articles.length})</Typography>
               </Box>
 
@@ -445,7 +445,7 @@ const StorylineReport = () => {
           <Card>
             <CardContent>
               <Box display="flex" alignItems="center" gap={1} mb={2}>
-                <SourceIcon color="primary" />
+                <Source color="primary" />
                 <Typography variant="h6">Source Analysis</Typography>
               </Box>
 

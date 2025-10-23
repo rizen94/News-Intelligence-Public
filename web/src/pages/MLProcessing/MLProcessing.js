@@ -1,13 +1,13 @@
 import {
   PlayArrow as PlayIcon,
   Stop as StopIcon,
-  Refresh as RefreshIcon,
+  Refresh,
   Timeline as TimelineIcon,
   Speed as SpeedIcon,
   Queue as QueueIcon,
   CheckCircle as CheckCircleIcon,
   Error as ErrorIcon,
-  Schedule as ScheduleIcon,
+  Schedule,
 } from '@mui/icons-material';
 import {
   Box,
@@ -152,7 +152,7 @@ const MLProcessing = () => {
     case 'completed': return <CheckCircleIcon />;
     case 'processing': return <CircularProgress size={16} />;
     case 'failed': return <ErrorIcon />;
-    case 'queued': return <ScheduleIcon />;
+    case 'queued': return <Schedule />;
     default: return null;
     }
   };
@@ -179,7 +179,7 @@ const MLProcessing = () => {
         <Box>
           <Tooltip title="Refresh Data">
             <IconButton onClick={loadData} disabled={loading}>
-              <RefreshIcon />
+              <Refresh />
             </IconButton>
           </Tooltip>
           <Button

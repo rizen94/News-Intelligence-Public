@@ -1,24 +1,24 @@
 import {
-  Schedule as ScheduleIcon,
-  Search as SearchIcon,
+  Schedule,
+  Search,
   TrendingUp as TrendingUpIcon,
   Group as GroupIcon,
   Psychology as PsychologyIcon,
-  Refresh as RefreshIcon,
-  FilterList as FilterIcon,
+  Refresh,
+  FilterList,
   AutoAwesome as AutoAwesomeIcon,
   Timeline as TimelineIcon,
   Assessment as AssessmentIcon,
   History as HistoryIcon,
   AutoAwesome as PredictionIcon,
-  Article as ArticleIcon,
+  Article,
   RssFeed as RssFeedIcon,
-  Analytics as AnalyticsIcon,
-  Visibility as VisibilityIcon,
+  Analytics,
+  Visibility,
   Share as ShareIcon,
-  Bookmark as BookmarkIcon,
-  BookmarkBorder as BookmarkBorderIcon,
-  ExpandMore as ExpandMoreIcon,
+  Bookmark,
+  BookmarkBorder,
+  ExpandMore,
   PlayArrow as PlayArrowIcon,
   CheckCircle as CheckCircleIcon,
   Error as ErrorIcon,
@@ -321,7 +321,7 @@ const IntelligenceHub = () => {
     <Box>
       <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
         <Typography variant="h5" component="h2">
-          <ScheduleIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
+          <Schedule sx={{ mr: 1, verticalAlign: 'middle' }} />
           Morning Briefing
         </Typography>
         <Tooltip title="Refresh Briefing">
@@ -329,7 +329,7 @@ const IntelligenceHub = () => {
             loadMorningBriefing();
             loadTrendingTopics();
           }} disabled={loading}>
-            <RefreshIcon />
+            <Refresh />
           </IconButton>
         </Tooltip>
       </Box>
@@ -448,7 +448,7 @@ const IntelligenceHub = () => {
       <Box>
         <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
           <Typography variant="h5" component="h2">
-            <SearchIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
+            <Search sx={{ mr: 1, verticalAlign: 'middle' }} />
             Discover Articles
           </Typography>
           <Box display="flex" gap={2}>
@@ -460,7 +460,7 @@ const IntelligenceHub = () => {
               InputProps={{
                 startAdornment: (
                   <InputAdornment position="start">
-                    <SearchIcon />
+                    <Search />
                   </InputAdornment>
                 ),
               }}
@@ -542,10 +542,10 @@ const IntelligenceHub = () => {
                           size="small"
                           onClick={() => toggleBookmark(article.id)}
                         >
-                          {bookmarkedItems.has(article.id) ? <BookmarkIcon /> : <BookmarkBorderIcon />}
+                          {bookmarkedItems.has(article.id) ? <Bookmark /> : <BookmarkBorder />}
                         </IconButton>
                         <IconButton size="small">
-                          <VisibilityIcon />
+                          <Visibility />
                         </IconButton>
                         <IconButton size="small">
                           <ShareIcon />
@@ -567,10 +567,10 @@ const IntelligenceHub = () => {
                           size="small"
                           onClick={() => toggleBookmark(article.id)}
                         >
-                          {bookmarkedItems.has(article.id) ? <BookmarkIcon /> : <BookmarkBorderIcon />}
+                          {bookmarkedItems.has(article.id) ? <Bookmark /> : <BookmarkBorder />}
                         </IconButton>
                         <IconButton size="small">
-                          <VisibilityIcon />
+                          <Visibility />
                         </IconButton>
                         <IconButton size="small">
                           <ShareIcon />
@@ -652,7 +652,7 @@ const IntelligenceHub = () => {
           </Typography>
           <Tooltip title="Refresh Trends">
             <IconButton onClick={loadTrendingTopics} disabled={loading}>
-              <RefreshIcon />
+              <Refresh />
             </IconButton>
           </Tooltip>
         </Box>
@@ -814,7 +814,7 @@ const IntelligenceHub = () => {
           </Typography>
           <Tooltip title="Refresh Clusters">
             <IconButton onClick={loadTopicClusters} disabled={loading}>
-              <RefreshIcon />
+              <Refresh />
             </IconButton>
           </Tooltip>
         </Box>
@@ -849,7 +849,7 @@ const IntelligenceHub = () => {
                     {topicClusters.slice(0, 5).map((cluster) => (
                       <ListItem key={cluster.id}>
                         <ListItemIcon>
-                          <ArticleIcon color="primary" />
+                          <Article color="primary" />
                         </ListItemIcon>
                         <ListItemText
                           primary={cluster.name}
@@ -941,7 +941,7 @@ const IntelligenceHub = () => {
         </Typography>
         <Tooltip title="Refresh Content">
           <IconButton onClick={loadContent} disabled={loading}>
-            <RefreshIcon />
+            <Refresh />
           </IconButton>
         </Tooltip>
       </Box>
@@ -1072,7 +1072,7 @@ const IntelligenceHub = () => {
           <Card>
             <CardContent>
               <Typography variant="h6" gutterBottom>
-                <AnalyticsIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
+                <Analytics sx={{ mr: 1, verticalAlign: 'middle' }} />
                 Expert Analysis
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -1130,7 +1130,7 @@ const IntelligenceHub = () => {
             </Typography>
             {Object.entries(analysisResults[selectedContent.id]).map(([analysisType, result]) => (
               <Accordion key={analysisType} sx={{ mb: 1 }}>
-                <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                <AccordionSummary expandIcon={<ExpandMore />}>
                   <Typography variant="subtitle1" sx={{ textTransform: 'capitalize' }}>
                     {analysisType.replace('-', ' ')} Analysis
                   </Typography>

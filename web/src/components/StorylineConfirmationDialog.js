@@ -1,7 +1,7 @@
 import {
-  Delete as DeleteIcon,
-  Add as AddIcon,
-  Edit as EditIcon,
+  Delete,
+  Add,
+  Edit,
   Warning as WarningIcon,
 } from '@mui/icons-material';
 import {
@@ -32,7 +32,7 @@ const StorylineConfirmationDialog = ({
       return {
         title: 'Create New Storyline',
         message: 'Are you sure you want to create this new storyline?',
-        icon: <AddIcon color="primary" />,
+        icon: <Add color="primary" />,
         confirmText: 'Create',
         confirmColor: 'primary',
       };
@@ -40,7 +40,7 @@ const StorylineConfirmationDialog = ({
       return {
         title: 'Delete Storyline',
         message: `Are you sure you want to delete "${storyline?.title}"? This action cannot be undone.`,
-        icon: <DeleteIcon color="error" />,
+        icon: <Delete color="error" />,
         confirmText: 'Delete',
         confirmColor: 'error',
       };
@@ -48,7 +48,7 @@ const StorylineConfirmationDialog = ({
       return {
         title: 'Edit Storyline',
         message: 'Are you sure you want to save these changes?',
-        icon: <EditIcon color="primary" />,
+        icon: <Edit color="primary" />,
         confirmText: 'Save',
         confirmColor: 'primary',
       };
@@ -56,7 +56,7 @@ const StorylineConfirmationDialog = ({
       return {
         title: 'Add Article to Storyline',
         message: `Add this article to "${storyline?.title}"?`,
-        icon: <AddIcon color="primary" />,
+        icon: <Add color="primary" />,
         confirmText: 'Add',
         confirmColor: 'primary',
       };

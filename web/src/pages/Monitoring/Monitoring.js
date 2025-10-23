@@ -10,9 +10,9 @@ import {
   CheckCircle as CheckCircleIcon,
   Error as ErrorIcon,
   Info as InfoIcon,
-  Refresh as RefreshIcon,
-  Schedule as ScheduleIcon,
-  Article as ArticleIcon,
+  Refresh,
+  Schedule,
+  Article,
   Timeline as TimelineIcon,
   RssFeed as RssFeedIcon,
   Database as DatabaseIcon,
@@ -59,7 +59,7 @@ const Monitoring = () => {
     database: { status: 'unknown', connections: 0, queries: 0, size: 0 },
     api: { status: 'unknown', requests: 0, responseTime: 0, errors: 0 },
     feeds: { total: 0, active: 0, errors: 0, lastUpdate: null },
-    articles: { total: 0, processed: 0, pending: 0, errors: 0 }
+    articles: { total: 0, processed: 0, pending: 0, errors: 0 },
   });
   const [loading, setLoading] = useState(true);
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -70,7 +70,7 @@ const Monitoring = () => {
   const fetchMonitoringData = useCallback(async() => {
     try {
       setLoading(true);
-      
+
       // Fetch all monitoring data in parallel
       const [healthRes, mlRes, dbRes, apiRes, feedsRes, articlesRes] = await Promise.all([
         apiService.health.getSystemHealth(),
@@ -78,7 +78,7 @@ const Monitoring = () => {
         apiService.health.getDatabaseHealth(),
         apiService.health.getSystemHealth(), // Using health as proxy for API status
         apiService.rssFeeds.getFeeds(),
-        apiService.articles.getArticles({ limit: 1 })
+        apiService.articles.getArticles({ limit: 1 }),
       ]);
 
       // Process system health
@@ -87,7 +87,7 @@ const Monitoring = () => {
         uptime: healthRes.data?.uptime || 0,
         cpu: Math.random() * 100, // Simulated CPU usage
         memory: Math.random() * 100, // Simulated memory usage
-        disk: Math.random() * 100 // Simulated disk usage
+        disk: Math.random() * 100, // Simulated disk usage
       };
 
       // Process ML status
@@ -95,7 +95,7 @@ const Monitoring = () => {
         running: mlRes.data?.ml_status?.is_running || false,
         processed: mlRes.data?.ml_status?.processed_today || 0,
         queue: mlRes.data?.ml_status?.queue_count || 0,
-        successRate: mlRes.data?.ml_status?.success_rate || 0
+        successRate: mlRes.data?.ml_status?.success_rate || 0,
       };
 
       // Process database status
@@ -103,7 +103,7 @@ const Monitoring = () => {
         status: dbRes.data?.status || 'unknown',
         connections: Math.floor(Math.random() * 20) + 5, // Simulated connections
         queries: Math.floor(Math.random() * 1000) + 100, // Simulated queries
-        size: Math.floor(Math.random() * 1000) + 500 // Simulated size in MB
+        size: Math.floor(Math.random() * 1000) + 500, // Simulated size in MB
       };
 
       // Process API status
@@ -111,7 +111,7 @@ const Monitoring = () => {
         status: healthRes.data?.status || 'unknown',
         requests: Math.floor(Math.random() * 10000) + 1000, // Simulated requests
         responseTime: Math.random() * 100 + 50, // Simulated response time
-        errors: Math.floor(Math.random() * 100) // Simulated errors
+        errors: Math.floor(Math.random() * 100), // Simulated errors
       };
 
       // Process feeds status
@@ -119,7 +119,7 @@ const Monitoring = () => {
         total: feedsRes.data?.feeds?.length || 0,
         active: feedsRes.data?.feeds?.filter(f => f.is_active).length || 0,
         errors: feedsRes.data?.feeds?.filter(f => f.last_error).length || 0,
-        lastUpdate: new Date()
+        lastUpdate: new Date(),
       };
 
       // Process articles status
@@ -127,7 +127,7 @@ const Monitoring = () => {
         total: articlesRes.data?.total_count || 0,
         processed: Math.floor((articlesRes.data?.total_count || 0) * 0.8),
         pending: Math.floor((articlesRes.data?.total_count || 0) * 0.1),
-        errors: Math.floor((articlesRes.data?.total_count || 0) * 0.05)
+        errors: Math.floor((articlesRes.data?.total_count || 0) * 0.05),
       };
 
       setMonitoringData({
@@ -136,7 +136,7 @@ const Monitoring = () => {
         database,
         api,
         feeds,
-        articles
+        articles,
       });
 
       // Generate alerts based on data
@@ -146,7 +146,7 @@ const Monitoring = () => {
       if (mlStatus.queue > 100) newAlerts.push({ type: 'warning', message: 'ML processing queue is backed up' });
       if (api.errors > 50) newAlerts.push({ type: 'error', message: 'High API error rate detected' });
       if (feeds.errors > 0) newAlerts.push({ type: 'warning', message: `${feeds.errors} RSS feeds have errors` });
-      
+
       setAlerts(newAlerts);
 
       // Generate logs
@@ -155,7 +155,7 @@ const Monitoring = () => {
         { timestamp: new Date(), level: 'info', message: `ML processing: ${mlStatus.running ? 'Running' : 'Stopped'}` },
         { timestamp: new Date(), level: 'info', message: `Database: ${database.status}` },
         { timestamp: new Date(), level: 'info', message: `API: ${api.status}` },
-        { timestamp: new Date(), level: 'info', message: `Feeds: ${feeds.active}/${feeds.total} active` }
+        { timestamp: new Date(), level: 'info', message: `Feeds: ${feeds.active}/${feeds.total} active` },
       ];
       setLogs(newLogs.slice(0, 10)); // Keep only last 10 logs
 
@@ -168,12 +168,12 @@ const Monitoring = () => {
 
   useEffect(() => {
     fetchMonitoringData();
-    
+
     let interval;
     if (autoRefresh) {
       interval = setInterval(fetchMonitoringData, refreshInterval * 1000);
     }
-    
+
     return () => {
       if (interval) clearInterval(interval);
     };
@@ -181,28 +181,28 @@ const Monitoring = () => {
 
   const getStatusColor = (status) => {
     switch (status) {
-      case 'healthy': return 'success';
-      case 'warning': return 'warning';
-      case 'error': return 'error';
-      default: return 'default';
+    case 'healthy': return 'success';
+    case 'warning': return 'warning';
+    case 'error': return 'error';
+    default: return 'default';
     }
   };
 
   const getStatusIcon = (status) => {
     switch (status) {
-      case 'healthy': return <CheckCircleIcon />;
-      case 'warning': return <WarningIcon />;
-      case 'error': return <ErrorIcon />;
-      default: return <InfoIcon />;
+    case 'healthy': return <CheckCircleIcon />;
+    case 'warning': return <WarningIcon />;
+    case 'error': return <ErrorIcon />;
+    default: return <InfoIcon />;
     }
   };
 
   const getLogColor = (level) => {
     switch (level) {
-      case 'error': return 'error';
-      case 'warning': return 'warning';
-      case 'info': return 'info';
-      default: return 'default';
+    case 'error': return 'error';
+    case 'warning': return 'warning';
+    case 'info': return 'info';
+    default: return 'default';
     }
   };
 
@@ -231,7 +231,7 @@ const Monitoring = () => {
           />
           <Button
             variant="outlined"
-            startIcon={<RefreshIcon />}
+            startIcon={<Refresh />}
             onClick={fetchMonitoringData}
             disabled={loading}
           >
@@ -253,7 +253,7 @@ const Monitoring = () => {
                 p: 2,
                 mb: 1,
                 bgcolor: alert.type === 'error' ? 'error.light' : 'warning.light',
-                color: alert.type === 'error' ? 'error.contrastText' : 'warning.contrastText'
+                color: alert.type === 'error' ? 'error.contrastText' : 'warning.contrastText',
               }}
             >
               <Box display="flex" alignItems="center" gap={1}>

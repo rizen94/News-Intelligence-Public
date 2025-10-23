@@ -6,6 +6,8 @@ Robust, production-ready API with comprehensive error handling
 import os
 import sys
 import logging
+import threading
+import time
 from contextlib import asynccontextmanager
 from typing import Dict, Any
 from datetime import datetime
@@ -32,8 +34,14 @@ from routes.articles import router as articles_router
 from routes.rss_feeds import router as rss_feeds_router
 from routes.health import router as health_router
 from routes.storylines import router as storylines_router
+from routes.topics import router as topics_router
 from routes.search import router as search_router
+from routes.ml_status import router as ml_status_router
+from routes.ml_processing import router as ml_processing_router
 
+from routes.ml_monitoring import router as ml_monitoring_router
+from routes.story_timeline import router as story_timeline_router
+from routes.bias_detection import router as bias_detection_router
 # Try to import additional routes if available
 try:
     from routes.monitoring import router as monitoring_router
@@ -96,6 +104,15 @@ async def lifespan(app: FastAPI):
         # Store automation manager for shutdown
         app.state.automation = automation
         app.state.automation_thread = automation_thread
+        
+        # Start ML processing service
+        try:
+            from services.ml_processing_service import ml_processing_service
+            ml_processing_service.start_processing()
+            logger.info("✅ ML Processing Service started automatically")
+            app.state.ml_processing = ml_processing_service
+        except Exception as e:
+            logger.error(f"❌ Failed to start ML Processing Service: {e}")
     except Exception as e:
         logger.error(f"Failed to start automation manager: {e}")
         # Continue without automation if it fails
@@ -232,11 +249,17 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 # Include core routers
 app.include_router(articles_router, prefix="/api")
+app.include_router(health_router, prefix="/api/health")
 app.include_router(rss_feeds_router, prefix="/api")
-app.include_router(health_router, prefix="/api")
 app.include_router(storylines_router, prefix="/api")
+app.include_router(topics_router, prefix="/api")
 app.include_router(search_router, prefix="/api")
+app.include_router(ml_status_router, prefix="/api/ml")
+app.include_router(ml_processing_router, prefix="/api/ml-processing")
 
+app.include_router(ml_monitoring_router, prefix="/api")
+app.include_router(story_timeline_router, prefix="/api")
+app.include_router(bias_detection_router, prefix="/api")
 # Include optional routers if available
 if MONITORING_AVAILABLE:
     app.include_router(monitoring_router, prefix="/api")

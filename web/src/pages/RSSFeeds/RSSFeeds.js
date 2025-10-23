@@ -1,21 +1,21 @@
 import {
   RssFeed as RssFeedIcon,
-  Add as AddIcon,
-  Refresh as RefreshIcon,
+  Add,
+  Refresh,
   Settings as SettingsIcon,
-  Delete as DeleteIcon,
-  Edit as EditIcon,
+  Delete,
+  Edit,
   PlayArrow as PlayIcon,
   Pause as PauseIcon,
   Stop as StopIcon,
-  Schedule as ScheduleIcon,
+  Schedule,
   TrendingUp as TrendingUpIcon,
   Warning as WarningIcon,
   CheckCircle as CheckCircleIcon,
   Error as ErrorIcon,
   Info as InfoIcon,
-  FilterList as FilterIcon,
-  Search as SearchIcon,
+  FilterList,
+  Search,
   Download as DownloadIcon,
   Upload as UploadIcon,
 } from '@mui/icons-material';
@@ -257,7 +257,7 @@ const RSSFeeds = () => {
         <Box display="flex" gap={1}>
           <Button
             variant="outlined"
-            startIcon={<RefreshIcon />}
+            startIcon={<Refresh />}
             onClick={() => fetchFeeds()}
             disabled={loading}
           >
@@ -265,7 +265,7 @@ const RSSFeeds = () => {
           </Button>
           <Button
             variant="contained"
-            startIcon={<AddIcon />}
+            startIcon={<Add />}
             onClick={() => setFeedDialogOpen(true)}
           >
             Add Feed
@@ -361,7 +361,7 @@ const RSSFeeds = () => {
               InputProps={{
                 startAdornment: (
                   <InputAdornment position="start">
-                    <SearchIcon />
+                    <Search />
                   </InputAdornment>
                 ),
               }}
@@ -417,7 +417,7 @@ const RSSFeeds = () => {
           <Grid item xs={12} md={2}>
             <Button
               variant="contained"
-              startIcon={<FilterIcon />}
+              startIcon={<FilterList />}
               onClick={() => fetchFeeds()}
               disabled={loading}
               fullWidth
@@ -449,7 +449,7 @@ const RSSFeeds = () => {
                       </Typography>
                       <Box display="flex" alignItems="center" gap={1} mb={1}>
                         <Chip
-                          icon={<ScheduleIcon />}
+                          icon={<Schedule />}
                           label={`${feed.update_interval || 30}min interval`}
                           size="small"
                           variant="outlined"
@@ -490,7 +490,7 @@ const RSSFeeds = () => {
                             size="small"
                             onClick={() => handleRefreshFeed(feed.id)}
                           >
-                            <RefreshIcon />
+                            <Refresh />
                           </IconButton>
                         </Tooltip>
                         <Tooltip title={feed.is_active ? 'Pause Feed' : 'Activate Feed'}>
@@ -509,7 +509,7 @@ const RSSFeeds = () => {
                               setFeedDialogOpen(true);
                             }}
                           >
-                            <EditIcon />
+                            <Edit />
                           </IconButton>
                         </Tooltip>
                         <Tooltip title="Delete Feed">
@@ -518,7 +518,7 @@ const RSSFeeds = () => {
                             onClick={() => handleDeleteFeed(feed.id)}
                             color="error"
                           >
-                            <DeleteIcon />
+                            <Delete />
                           </IconButton>
                         </Tooltip>
                       </Box>

@@ -1,15 +1,15 @@
 import {
-  Search as SearchIcon,
-  Refresh as RefreshIcon,
+  Search,
+  Refresh,
   GroupWork as ClusterIcon,
   Visibility as ViewIcon,
-  Article as ArticleIcon,
+  Article,
   Person as PersonIcon,
   Business as BusinessIcon,
   LocationOn as LocationIcon,
-  ExpandMore as ExpandMoreIcon,
+  ExpandMore,
   TrendingUp as TrendingUpIcon,
-  Schedule as ScheduleIcon,
+  Schedule,
   Topic as TopicIcon,
   Close as CloseIcon,
 } from '@mui/icons-material';
@@ -83,7 +83,7 @@ export default function Clusters() {
     case 'PERSON': return <PersonIcon fontSize="small" />;
     case 'ORG': return <BusinessIcon fontSize="small" />;
     case 'GPE': return <LocationIcon fontSize="small" />;
-    default: return <ArticleIcon fontSize="small" />;
+    default: return <Article fontSize="small" />;
     }
   };
 
@@ -191,7 +191,7 @@ export default function Clusters() {
             color={cluster.trendScore > 50 ? 'success' : 'default'}
           />
           <Chip
-            icon={<ScheduleIcon />}
+            icon={<Schedule />}
             label={new Date(cluster.lastUpdated).toLocaleDateString()}
             size="small"
             variant="outlined"
@@ -208,7 +208,7 @@ export default function Clusters() {
             View Details
           </Button>
           <Badge badgeContent={cluster.articleCount} color="primary">
-            <ArticleIcon color="action" />
+            <Article color="action" />
           </Badge>
         </Box>
       </CardContent>
@@ -320,7 +320,7 @@ export default function Clusters() {
                   {selectedCluster.articles.slice(0, 5).map((article, index) => (
                     <ListItem key={index} sx={{ px: 0 }}>
                       <ListItemIcon>
-                        <ArticleIcon fontSize="small" />
+                        <Article fontSize="small" />
                       </ListItemIcon>
                       <ListItemText
                         primary={article.title}
@@ -360,7 +360,7 @@ export default function Clusters() {
         </Typography>
         <Button
           variant="outlined"
-          startIcon={<RefreshIcon />}
+          startIcon={<Refresh />}
           onClick={handleRefresh}
           disabled={clusters.loading}
         >
@@ -380,7 +380,7 @@ export default function Clusters() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
                 InputProps={{
-                  startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} />,
+                  startAdornment: <Search sx={{ mr: 1, color: 'text.secondary' }} />,
                 }}
               />
             </Grid>
@@ -389,7 +389,7 @@ export default function Clusters() {
                 variant="contained"
                 onClick={handleSearch}
                 fullWidth
-                startIcon={<SearchIcon />}
+                startIcon={<Search />}
               >
                 Search
               </Button>

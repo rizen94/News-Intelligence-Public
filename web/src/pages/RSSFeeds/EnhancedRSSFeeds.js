@@ -1,27 +1,27 @@
 import {
-  Search as SearchIcon,
-  FilterList as FilterIcon,
-  Refresh as RefreshIcon,
+  Search,
+  FilterList,
+  Refresh,
   RssFeed as RssFeedIcon,
-  Add as AddIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
+  Add,
+  Edit,
+  Delete,
   PlayArrow as PlayIcon,
   Pause as PauseIcon,
   Warning as WarningIcon,
   CheckCircle as CheckCircleIcon,
   Error as ErrorIcon,
-  Schedule as ScheduleIcon,
-  Visibility as VisibilityIcon,
+  Schedule,
+  Visibility,
   Settings as SettingsIcon,
-  ExpandMore as ExpandMoreIcon,
+  ExpandMore,
   Link as LinkIcon,
   Update as UpdateIcon,
   Speed as SpeedIcon,
   Memory as MemoryIcon,
   NetworkCheck as NetworkIcon,
-  ViewModule as ViewModuleIcon,
-  ViewList as ViewListIcon,
+  ViewModule,
+  ViewList,
 } from '@mui/icons-material';
 import {
   Box,
@@ -281,14 +281,14 @@ const EnhancedRSSFeeds = () => {
               size="small"
               onClick={() => handleEditFeed(feed)}
             >
-              <EditIcon />
+              <Edit />
             </IconButton>
             <IconButton
               size="small"
               onClick={() => handleDeleteFeed(feed.id)}
               color="error"
             >
-              <DeleteIcon />
+              <Delete />
             </IconButton>
           </Box>
         </Box>
@@ -355,7 +355,7 @@ const EnhancedRSSFeeds = () => {
       <CardActions sx={{ p: 2, pt: 0 }}>
         <Button
           size="small"
-          startIcon={<VisibilityIcon />}
+          startIcon={<Visibility />}
           onClick={() => window.open(feed.url, '_blank')}
         >
           View Feed
@@ -451,14 +451,14 @@ const EnhancedRSSFeeds = () => {
             size="small"
             onClick={() => handleEditFeed(feed)}
           >
-            <EditIcon />
+            <Edit />
           </IconButton>
           <IconButton
             size="small"
             onClick={() => handleDeleteFeed(feed.id)}
             color="error"
           >
-            <DeleteIcon />
+            <Delete />
           </IconButton>
         </Box>
       </ListItemSecondaryAction>
@@ -474,19 +474,19 @@ const EnhancedRSSFeeds = () => {
         <Box display="flex" gap={2} alignItems="center">
           <Button
             variant="contained"
-            startIcon={<AddIcon />}
+            startIcon={<Add />}
             onClick={handleAddFeed}
           >
             Add Feed
           </Button>
           <Tooltip title="Refresh Feeds">
             <IconButton onClick={handleRefresh} disabled={loading}>
-              <RefreshIcon />
+              <Refresh />
             </IconButton>
           </Tooltip>
           <Button
             variant={viewMode === 'grid' ? 'contained' : 'outlined'}
-            startIcon={<ViewModuleIcon />}
+            startIcon={<ViewModule />}
             onClick={() => setViewMode('grid')}
             size="small"
           >
@@ -494,7 +494,7 @@ const EnhancedRSSFeeds = () => {
           </Button>
           <Button
             variant={viewMode === 'list' ? 'contained' : 'outlined'}
-            startIcon={<ViewListIcon />}
+            startIcon={<ViewList />}
             onClick={() => setViewMode('list')}
             size="small"
           >
@@ -515,7 +515,7 @@ const EnhancedRSSFeeds = () => {
               InputProps={{
                 startAdornment: (
                   <InputAdornment position="start">
-                    <SearchIcon />
+                    <Search />
                   </InputAdornment>
                 ),
               }}
@@ -575,7 +575,7 @@ const EnhancedRSSFeeds = () => {
             <Button
               fullWidth
               variant="outlined"
-              startIcon={<FilterIcon />}
+              startIcon={<FilterList />}
               onClick={() => {
                 setSearchQuery('');
                 setFilterStatus('');
@@ -613,7 +613,7 @@ const EnhancedRSSFeeds = () => {
           </Typography>
           <Button
             variant="contained"
-            startIcon={<AddIcon />}
+            startIcon={<Add />}
             onClick={handleAddFeed}
           >
             Add Your First Feed

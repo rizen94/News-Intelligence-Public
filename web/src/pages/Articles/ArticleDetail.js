@@ -1,7 +1,7 @@
 import {
   ArrowBack as ArrowBackIcon,
   Share as ShareIcon,
-  Bookmark as BookmarkIcon,
+  Bookmark,
 } from '@mui/icons-material';
 import {
   Box,
@@ -104,7 +104,7 @@ const ArticleDetail = () => {
           <Button startIcon={<ShareIcon />} variant="outlined">
             Share
           </Button>
-          <Button startIcon={<BookmarkIcon />} variant="outlined">
+          <Button startIcon={<Bookmark />} variant="outlined">
             Bookmark
           </Button>
         </Box>

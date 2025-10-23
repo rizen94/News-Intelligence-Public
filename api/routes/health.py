@@ -12,7 +12,7 @@ from config.database import get_db, check_database_health
 import logging
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/health", tags=["Health"])
+router = APIRouter(tags=["Health"])
 
 @router.get("/", response_model=APIResponse)
 async def get_system_health(db: Session = Depends(get_db)):

@@ -1,6 +1,6 @@
 import {
-  Search as SearchIcon,
-  Refresh as RefreshIcon,
+  Search,
+  Refresh,
   Person as PersonIcon,
   Business as BusinessIcon,
   LocationOn as LocationIcon,
@@ -85,7 +85,7 @@ export default function Entities() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
                 InputProps={{
-                  startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} />,
+                  startAdornment: <Search sx={{ mr: 1, color: 'text.secondary' }} />,
                 }}
               />
             </Grid>
@@ -106,7 +106,7 @@ export default function Entities() {
             <Grid item xs={12} md={4}>
               <Button
                 variant="outlined"
-                startIcon={<RefreshIcon />}
+                startIcon={<Refresh />}
                 onClick={handleRefresh}
                 fullWidth
               >

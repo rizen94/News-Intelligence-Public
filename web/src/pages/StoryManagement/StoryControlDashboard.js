@@ -1,10 +1,10 @@
 import {
-  Add as AddIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
+  Add,
+  Edit,
+  Delete,
   PlayArrow as PlayIcon,
   Stop as StopIcon,
-  Refresh as RefreshIcon,
+  Refresh,
   TrendingUp as TrendingUpIcon,
   Psychology as PsychologyIcon,
   Timeline as TimelineIcon,
@@ -339,7 +339,7 @@ const StoryControlDashboard = () => {
         <Box display="flex" gap={2}>
           <Button
             variant="outlined"
-            startIcon={<RefreshIcon />}
+            startIcon={<Refresh />}
             onClick={fetchStories}
             disabled={loading}
           >
@@ -347,7 +347,7 @@ const StoryControlDashboard = () => {
           </Button>
           <Button
             variant="contained"
-            startIcon={<AddIcon />}
+            startIcon={<Add />}
             onClick={() => setShowCreateDialog(true)}
           >
             Create Story
@@ -584,12 +584,12 @@ const StoryControlDashboard = () => {
                         <Box display="flex" gap={1}>
                           <Tooltip title="Edit Story">
                             <IconButton size="small">
-                              <EditIcon />
+                              <Edit />
                             </IconButton>
                           </Tooltip>
                           <Tooltip title="Delete Story">
                             <IconButton size="small" color="error">
-                              <DeleteIcon />
+                              <Delete />
                             </IconButton>
                           </Tooltip>
                         </Box>

@@ -1,12 +1,12 @@
 import {
-  Refresh as RefreshIcon,
+  Refresh,
   Speed as SpeedIcon,
   Memory as MemoryIcon,
   Storage as StorageIcon,
   NetworkCheck as NetworkIcon,
   Psychology as PsychologyIcon,
   AutoAwesome as AutoAwesomeIcon,
-  Schedule as ScheduleIcon,
+  Schedule,
   Warning as WarningIcon,
   CheckCircle as CheckCircleIcon,
   Error as ErrorIcon,
@@ -16,7 +16,7 @@ import {
   History as HistoryIcon,
   AutoAwesome as PredictionIcon,
   RssFeed as RssFeedIcon,
-  Analytics as AnalyticsIcon,
+  Analytics,
 } from '@mui/icons-material';
 import {
   Box,
@@ -327,7 +327,7 @@ const EnhancedMonitoring = () => {
 
       if (avgDuration > 0 && processedItems > 0) {
         const remainingItems = totalItems - processedItems;
-        const estimatedRemainingTime = (remainingItems * avgDuration) / 1000; // Convert to seconds
+        const estimatedRemainingTime = (remainingItems * avgDuration) / 1000; // Transform to seconds
         eta = new Date(Date.now() + estimatedRemainingTime * 1000);
         progress = (processedItems / totalItems) * 100;
       } else {
@@ -740,7 +740,7 @@ Do you want to proceed with running AI sentiment analysis?`,
     case 'healthy': return <CheckCircleIcon />;
     case 'degraded': return <WarningIcon />;
     case 'error': return <ErrorIcon />;
-    case 'idle': return <ScheduleIcon />;
+    case 'idle': return <Schedule />;
     case 'running': return <SpeedIcon />;
     default: return <WarningIcon />;
     }
@@ -800,7 +800,7 @@ Do you want to proceed with running AI sentiment analysis?`,
           </Typography>
           <Tooltip title="Refresh Data">
             <IconButton onClick={handleRefresh} disabled={loading}>
-              <RefreshIcon />
+              <Refresh />
             </IconButton>
           </Tooltip>
         </Box>
@@ -1194,7 +1194,7 @@ Do you want to proceed with running AI sentiment analysis?`,
               <Box display="flex" flexDirection="column" gap={2}>
                 <Button
                   variant="contained"
-                  startIcon={<RefreshIcon />}
+                  startIcon={<Refresh />}
                   onClick={handleRefresh}
                   disabled={loading}
                 >
@@ -1255,7 +1255,7 @@ Do you want to proceed with running AI sentiment analysis?`,
                 )}
                 <Button
                   variant="outlined"
-                  startIcon={<AnalyticsIcon />}
+                  startIcon={<Analytics />}
                   onClick={handleRunAIAnalysis}
                   disabled={actionLoading.analysis || analysisRunning || masterRunning || pipelineRunning || rssRunning}
                   color={analysisRunning ? 'warning' : masterRunning && !analysisRunning ? 'info' : 'primary'}

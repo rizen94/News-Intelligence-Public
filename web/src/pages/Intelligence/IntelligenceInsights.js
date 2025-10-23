@@ -7,15 +7,15 @@ import {
   Public as PublicIcon,
   Computer as TechnologyIcon,
   Assessment as AssessmentIcon,
-  Visibility as VisibilityIcon,
+  Visibility,
   Share as ShareIcon,
   Download as DownloadIcon,
-  FilterList as FilterIcon,
-  Search as SearchIcon,
-  ExpandMore as ExpandMoreIcon,
+  FilterList,
+  Search,
+  ExpandMore,
   Star as StarIcon,
   Flag as FlagIcon,
-  Schedule as ScheduleIcon,
+  Schedule,
   Person as PersonIcon,
   LocationOn as LocationIcon,
   AutoAwesome as AutoAwesomeIcon,
@@ -335,7 +335,7 @@ const IntelligenceInsights = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               InputProps={{
-                startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} />,
+                startAdornment: <Search sx={{ mr: 1, color: 'text.secondary' }} />,
               }}
             />
           </Grid>
@@ -403,7 +403,7 @@ const IntelligenceInsights = () => {
             <Button
               fullWidth
               variant="contained"
-              startIcon={buttonLoading.filter ? <CircularProgress size={16} /> : <FilterIcon />}
+              startIcon={buttonLoading.filter ? <CircularProgress size={16} /> : <FilterList />}
               onClick={handleFilter}
               disabled={loading || buttonLoading.filter}
             >
@@ -452,7 +452,7 @@ const IntelligenceInsights = () => {
                     >
                       {buttonLoading[`view-${insight.id}`] ?
                         <CircularProgress size={16} /> :
-                        <VisibilityIcon />
+                        <Visibility />
                       }
                     </IconButton>
                   </Tooltip>
@@ -599,7 +599,7 @@ const IntelligenceInsights = () => {
 
               <Box display="flex" gap={2} flexWrap="wrap">
                 <Chip
-                  icon={<ScheduleIcon />}
+                  icon={<Schedule />}
                   label={`Created: ${formatDate(selectedInsight.created_at)}`}
                   variant="outlined"
                 />

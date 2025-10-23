@@ -1,17 +1,17 @@
 import {
-  Search as SearchIcon,
+  Search,
   Psychology as PsychologyIcon,
   Timeline as TimelineIcon,
   History as HistoryIcon,
   Link as LinkIcon,
-  ExpandMore as ExpandMoreIcon,
-  Refresh as RefreshIcon,
+  ExpandMore,
+  Refresh,
   Download as DownloadIcon,
   Share as ShareIcon,
-  Bookmark as BookmarkIcon,
+  Bookmark,
   TrendingUp as TrendingUpIcon,
-  Article as ArticleIcon,
-  Source as SourceIcon,
+  Article,
+  Source,
   AutoAwesome as AutoAwesomeIcon,
 } from '@mui/icons-material';
 import {
@@ -325,7 +325,7 @@ const RAGEnhanced = () => {
           <Card>
             <CardContent>
               <Typography variant="h6" gutterBottom>
-                <ArticleIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
+                <Article sx={{ mr: 1, verticalAlign: 'middle' }} />
                 Relevant Articles ({searchResults.articles.length})
               </Typography>
               <List>
@@ -358,7 +358,7 @@ const RAGEnhanced = () => {
                                 label={article.source}
                                 size="small"
                                 variant="outlined"
-                                icon={<SourceIcon />}
+                                icon={<Source />}
                               />
                               <Chip
                                 label={formatDateTime(article.published_date)}
@@ -466,7 +466,7 @@ const RAGEnhanced = () => {
           <Box>
             {Object.entries(dossier.sections).map(([sectionName, sectionData]) => (
               <Accordion key={sectionName} sx={{ mb: 2 }}>
-                <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                <AccordionSummary expandIcon={<ExpandMore />}>
                   <Typography variant="h6" sx={{ textTransform: 'capitalize' }}>
                     {sectionName.replace('_', ' ')}
                   </Typography>
@@ -522,7 +522,7 @@ const RAGEnhanced = () => {
         <Box sx={{ display: 'flex', gap: 1 }}>
           <Tooltip title="Refresh Statistics">
             <IconButton onClick={loadRAGStatistics}>
-              <RefreshIcon />
+              <Refresh />
             </IconButton>
           </Tooltip>
         </Box>
@@ -581,8 +581,8 @@ const RAGEnhanced = () => {
 
       <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
         <Tabs value={activeTab} onChange={(e, newValue) => setActiveTab(newValue)}>
-          <Tab label="RAG Search" icon={<SearchIcon />} />
-          <Tab label="Story Dossier" icon={<BookmarkIcon />} />
+          <Tab label="RAG Search" icon={<Search />} />
+          <Tab label="Story Dossier" icon={<Bookmark />} />
           <Tab label="Comprehensive Research" icon={<AutoAwesomeIcon />} />
         </Tabs>
       </Box>
@@ -635,7 +635,7 @@ const RAGEnhanced = () => {
                   variant="contained"
                   onClick={handleRAGSearch}
                   disabled={loading}
-                  startIcon={loading ? <CircularProgress size={20} /> : <SearchIcon />}
+                  startIcon={loading ? <CircularProgress size={20} /> : <Search />}
                 >
                   {loading ? 'Searching...' : 'Search'}
                 </Button>
@@ -680,7 +680,7 @@ const RAGEnhanced = () => {
                   variant="contained"
                   onClick={handleBuildDossier}
                   disabled={loading}
-                  startIcon={loading ? <CircularProgress size={20} /> : <BookmarkIcon />}
+                  startIcon={loading ? <CircularProgress size={20} /> : <Bookmark />}
                 >
                   {loading ? 'Building...' : 'Build Dossier'}
                 </Button>
@@ -805,7 +805,7 @@ const RAGEnhanced = () => {
               <Box>
                 {Object.entries(comprehensiveResearch.sources).map(([sourceName, sourceData]) => (
                   <Accordion key={sourceName} sx={{ mb: 2 }}>
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                    <AccordionSummary expandIcon={<ExpandMore />}>
                       <Typography variant="h6" sx={{ textTransform: 'capitalize' }}>
                         {sourceName.replace('_', ' ')} ({sourceData.count || 'N/A'})
                       </Typography>

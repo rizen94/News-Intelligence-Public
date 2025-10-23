@@ -1,5 +1,5 @@
 import {
-  Article as ArticleIcon,
+  Article,
   Timeline as TimelineIcon,
   Psychology as PsychologyIcon,
   Memory as MemoryIcon,
@@ -9,7 +9,7 @@ import {
   CheckCircle as CheckCircleIcon,
   Error as ErrorIcon,
   Warning as WarningIcon,
-  Refresh as RefreshIcon,
+  Refresh,
 } from '@mui/icons-material';
 import {
   Box,
@@ -236,7 +236,7 @@ const UnifiedDashboard = () => {
           </Typography>
           <Tooltip title="Refresh Data">
             <IconButton onClick={fetchDashboardData} color="primary">
-              <RefreshIcon />
+              <Refresh />
             </IconButton>
           </Tooltip>
         </Box>
@@ -254,7 +254,7 @@ const UnifiedDashboard = () => {
           {/* Articles */}
           <div className="unified-stat-card unified-fade-in">
             <div className="unified-stat-card-content">
-              <ArticleIcon color="primary" sx={{ fontSize: 40 }} className="unified-stat-icon" />
+              <Article color="primary" sx={{ fontSize: 40 }} className="unified-stat-icon" />
               <div className="unified-stat-number" style={{ color: '#1976d2' }}>
                 {dashboardData.articles.total}
               </div>
@@ -317,7 +317,7 @@ const UnifiedDashboard = () => {
           {/* Master Articles */}
           <div className="unified-stat-card unified-fade-in">
             <div className="unified-stat-card-content">
-              <ArticleIcon color="success" sx={{ fontSize: 40 }} className="unified-stat-icon" />
+              <Article color="success" sx={{ fontSize: 40 }} className="unified-stat-icon" />
               <div className="unified-stat-number" style={{ color: '#2e7d32' }}>
                 {dashboardData.masterArticles.total}
               </div>
@@ -364,7 +364,7 @@ const UnifiedDashboard = () => {
           {/* Daily Digest */}
           <div className="unified-content-card unified-fade-in">
             <div className="unified-content-header">
-              <ArticleIcon sx={{ mr: 1 }} />
+              <Article sx={{ mr: 1 }} />
               <div className="unified-content-title">Today's Articles</div>
             </div>
             <div className="unified-content-body">
@@ -482,7 +482,7 @@ const UnifiedDashboard = () => {
           {/* Recent Activity */}
           <div className="unified-content-card unified-fade-in">
             <div className="unified-content-header">
-              <ArticleIcon sx={{ mr: 1 }} />
+              <Article sx={{ mr: 1 }} />
               <div className="unified-content-title">Recent Articles</div>
             </div>
             <div className="unified-content-body">
@@ -491,7 +491,7 @@ const UnifiedDashboard = () => {
                   <React.Fragment key={article.id || index}>
                     <ListItem>
                       <ListItemIcon>
-                        <ArticleIcon fontSize="small" />
+                        <Article fontSize="small" />
                       </ListItemIcon>
                       <ListItemText
                         primary={article.title || 'Untitled Article'}

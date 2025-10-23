@@ -5,19 +5,19 @@ import {
   CheckCircle as CheckCircleIcon,
   Error as ErrorIcon,
   Warning as WarningIcon,
-  Refresh as RefreshIcon,
+  Refresh,
   AutoAwesome as AutoAwesomeIcon,
   Timeline as TimelineIcon,
   Assessment as AssessmentIcon,
   Insights as InsightsIcon,
-  Analytics as AnalyticsIcon,
+  Analytics,
   Speed as SpeedIcon,
   Memory as MemoryIcon,
-  Search as SearchIcon,
-  FilterList as FilterIcon,
+  Search,
+  FilterList,
   Download as DownloadIcon,
   Share as ShareIcon,
-  Visibility as VisibilityIcon,
+  Visibility,
   TrendingDown as TrendingDownIcon,
   TrendingFlat as TrendingFlatIcon,
   Security as SecurityIcon,
@@ -25,7 +25,7 @@ import {
   Business as BusinessIcon,
   Person as PersonIcon,
   LocationOn as LocationIcon,
-  Schedule as ScheduleIcon,
+  Schedule,
   Star as StarIcon,
   Flag as FlagIcon,
 } from '@mui/icons-material';
@@ -227,7 +227,7 @@ const IntelligenceDashboard = () => {
         <Box display="flex" gap={2}>
           <Tooltip title="Refresh Intelligence Data">
             <IconButton onClick={handleRefresh} disabled={refreshing}>
-              <RefreshIcon />
+              <Refresh />
             </IconButton>
           </Tooltip>
           <Button
@@ -349,7 +349,7 @@ const IntelligenceDashboard = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               InputProps={{
-                startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} />,
+                startAdornment: <Search sx={{ mr: 1, color: 'text.secondary' }} />,
               }}
             />
           </Grid>
@@ -389,7 +389,7 @@ const IntelligenceDashboard = () => {
             <Button
               fullWidth
               variant="contained"
-              startIcon={<FilterIcon />}
+              startIcon={<FilterList />}
               onClick={handleRefresh}
               disabled={refreshing}
             >
@@ -405,7 +405,7 @@ const IntelligenceDashboard = () => {
           <Tab label="Insights" icon={<InsightsIcon />} />
           <Tab label="Trends" icon={<TrendingUpIcon />} />
           <Tab label="Alerts" icon={<NotificationsIcon />} />
-          <Tab label="Analytics" icon={<AnalyticsIcon />} />
+          <Tab label="Analytics" icon={<Analytics />} />
         </Tabs>
       </Box>
 
@@ -444,7 +444,7 @@ const IntelligenceDashboard = () => {
                     }
                     action={
                       <IconButton size="small">
-                        <VisibilityIcon />
+                        <Visibility />
                       </IconButton>
                     }
                   />
@@ -579,7 +579,7 @@ const IntelligenceDashboard = () => {
                       </TableCell>
                       <TableCell>
                         <IconButton size="small">
-                          <VisibilityIcon />
+                          <Visibility />
                         </IconButton>
                       </TableCell>
                     </TableRow>

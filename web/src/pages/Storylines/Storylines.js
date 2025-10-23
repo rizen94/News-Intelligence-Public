@@ -2,17 +2,17 @@ import {
   Timeline as TimelineIcon,
   TrendingUp as TrendingUpIcon,
   Psychology as PsychologyIcon,
-  Schedule as ScheduleIcon,
-  Article as ArticleIcon,
-  Source as SourceIcon,
+  Schedule,
+  Article,
+  Source,
   Warning as WarningIcon,
   CheckCircle as CheckCircleIcon,
   Info as InfoIcon,
-  Refresh as RefreshIcon,
-  FilterList as FilterIcon,
-  Add as AddIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
+  Refresh,
+  FilterList,
+  Add,
+  Edit,
+  Delete,
 } from '@mui/icons-material';
 import {
   Box,
@@ -189,7 +189,7 @@ const Storylines = () => {
         </Typography>
         <Button
           variant="outlined"
-          startIcon={<RefreshIcon />}
+          startIcon={<Refresh />}
           onClick={() => fetchStorylines()}
           disabled={loading}
         >
@@ -358,7 +358,7 @@ const Storylines = () => {
           <Grid item xs={12} md={1}>
             <Button
               variant="contained"
-              startIcon={<FilterIcon />}
+              startIcon={<FilterList />}
               onClick={() => fetchStorylines()}
               disabled={loading}
               fullWidth
@@ -390,13 +390,13 @@ const Storylines = () => {
                       </Typography>
                       <Box display="flex" alignItems="center" gap={1} mb={1}>
                         <Chip
-                          icon={<ScheduleIcon />}
+                          icon={<Schedule />}
                           label={formatDate(storyline.created_at)}
                           size="small"
                           variant="outlined"
                         />
                         <Chip
-                          icon={<ArticleIcon />}
+                          icon={<Article />}
                           label={`${storyline.article_count || 0} articles`}
                           size="small"
                           variant="outlined"
@@ -439,7 +439,7 @@ const Storylines = () => {
                         </Button>
                         <Button
                           size="small"
-                          startIcon={<EditIcon />}
+                          startIcon={<Edit />}
                           variant="outlined"
                         >
                           Edit
@@ -488,14 +488,14 @@ const Storylines = () => {
                     </Typography>
                     <Box display="flex" alignItems="center" gap={1}>
                       <Chip
-                        icon={<ScheduleIcon />}
+                        icon={<Schedule />}
                         label={formatDate(event.timestamp)}
                         size="small"
                         variant="outlined"
                       />
                       {event.article_count && (
                         <Chip
-                          icon={<ArticleIcon />}
+                          icon={<Article />}
                           label={`${event.article_count} articles`}
                           size="small"
                           variant="outlined"

@@ -9,6 +9,7 @@ import Storylines from './pages/Storylines/EnhancedStorylines';
 import RSSFeeds from './pages/RSSFeeds/EnhancedRSSFeeds';
 import Monitoring from './pages/Monitoring/EnhancedMonitoring';
 import Intelligence from './pages/Intelligence/IntelligenceHub';
+import Topics from './pages/Topics/Topics';
 import Settings from './pages/Settings/Settings';
 
 // Import components
@@ -32,6 +33,8 @@ function App() {
               <Route path="/rss-feeds" element={<RSSFeeds />} />
               <Route path="/monitoring" element={<Monitoring />} />
               <Route path="/intelligence" element={<Intelligence />} />
+
+              <Route path="/topics" element={<Topics />} />
               <Route path="/settings" element={<Settings />} />
             </Routes>
           </main>

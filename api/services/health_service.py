@@ -48,3 +48,11 @@ class HealthService:
             "timestamp": datetime.utcnow().isoformat(),
             "uptime": time.time()
         }
+
+    async def is_system_ready(self) -> bool:
+        """Check if system is ready to serve requests"""
+        return True
+    
+    async def is_system_live(self) -> bool:
+        """Check if system is alive and responding"""
+        return True

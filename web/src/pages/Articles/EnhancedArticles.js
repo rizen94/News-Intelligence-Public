@@ -1,20 +1,20 @@
 import {
-  Search as SearchIcon,
-  FilterList as FilterIcon,
-  Refresh as RefreshIcon,
-  Article as ArticleIcon,
+  Search,
+  FilterList,
+  Refresh,
+  Article,
   TrendingUp as TrendingUpIcon,
-  Source as SourceIcon,
+  Source,
   Psychology as PsychologyIcon,
   AutoAwesome as AutoAwesomeIcon,
   Timeline as TimelineIcon,
-  Visibility as VisibilityIcon,
+  Visibility,
   Share as ShareIcon,
-  Bookmark as BookmarkIcon,
-  BookmarkBorder as BookmarkBorderIcon,
-  ViewList as ViewListIcon,
-  ViewModule as ViewModuleIcon,
-  Add as AddIcon,
+  Bookmark,
+  BookmarkBorder,
+  ViewList,
+  ViewModule,
+  Add,
   Close as CloseIcon,
 } from '@mui/icons-material';
 import {
@@ -59,6 +59,12 @@ import ArticleReader from '../../components/ArticleReader';
 import { apiService } from '../../services/apiService.ts';
 
 const EnhancedArticles = () => {
+
+  // Topic clustering state
+  const [topics, setTopics] = useState([]);
+  const [selectedTopic, setSelectedTopic] = useState(null);
+  const [clustering, setClustering] = useState(false);
+  const [topicFilter, setTopicFilter] = useState('');
   const [articles, setArticles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -349,8 +355,8 @@ const EnhancedArticles = () => {
             sx={{ ml: 1 }}
           >
             {bookmarkedArticles.has(article.id) ?
-              <BookmarkIcon color="primary" /> :
-              <BookmarkBorderIcon />
+              <Bookmark color="primary" /> :
+              <BookmarkBorder />
             }
           </IconButton>
         </Box>
@@ -395,7 +401,7 @@ const EnhancedArticles = () => {
 
         <Box display="flex" alignItems="center" justifyContent="space-between" mb={1}>
           <Box display="flex" alignItems="center" gap={1}>
-            <SourceIcon fontSize="small" color="action" />
+            <Source fontSize="small" color="action" />
             <Typography variant="caption" color="text.secondary">
               {article.source || 'Unknown Source'}
             </Typography>
@@ -418,7 +424,7 @@ const EnhancedArticles = () => {
       <CardActions sx={{ p: 2, pt: 0 }}>
         <Button
           size="small"
-          startIcon={<VisibilityIcon />}
+          startIcon={<Visibility />}
           onClick={(e) => {
             e.stopPropagation();
             handleOpenArticle(article);
@@ -490,7 +496,7 @@ const EnhancedArticles = () => {
             </Typography>
             <Box display="flex" alignItems="center" gap={2}>
               <Box display="flex" alignItems="center" gap={0.5}>
-                <SourceIcon fontSize="small" />
+                <Source fontSize="small" />
                 <Typography variant="caption">
                   {article.source || 'Unknown Source'}
                 </Typography>
@@ -514,13 +520,13 @@ const EnhancedArticles = () => {
             onClick={() => toggleBookmark(article.id)}
           >
             {bookmarkedArticles.has(article.id) ?
-              <BookmarkIcon color="primary" /> :
-              <BookmarkBorderIcon />
+              <Bookmark color="primary" /> :
+              <BookmarkBorder />
             }
           </IconButton>
           <Button
             size="small"
-            startIcon={<VisibilityIcon />}
+            startIcon={<Visibility />}
             onClick={(e) => {
               e.stopPropagation();
               handleOpenArticle(article);
@@ -547,12 +553,12 @@ const EnhancedArticles = () => {
         <Box display="flex" gap={2} alignItems="center">
           <Tooltip title="Refresh Articles">
             <IconButton onClick={handleRefresh} disabled={loading}>
-              <RefreshIcon />
+              <Refresh />
             </IconButton>
           </Tooltip>
           <Button
             variant={viewMode === 'grid' ? 'contained' : 'outlined'}
-            startIcon={<ViewModuleIcon />}
+            startIcon={<ViewModule />}
             onClick={() => setViewMode('grid')}
             size="small"
           >
@@ -560,7 +566,7 @@ const EnhancedArticles = () => {
           </Button>
           <Button
             variant={viewMode === 'list' ? 'contained' : 'outlined'}
-            startIcon={<ViewListIcon />}
+            startIcon={<ViewList />}
             onClick={() => setViewMode('list')}
             size="small"
           >
@@ -581,7 +587,7 @@ const EnhancedArticles = () => {
               InputProps={{
                 startAdornment: (
                   <InputAdornment position="start">
-                    <SearchIcon />
+                    <Search />
                   </InputAdornment>
                 ),
               }}
@@ -623,7 +629,7 @@ const EnhancedArticles = () => {
             <Button
               fullWidth
               variant="outlined"
-              startIcon={<FilterIcon />}
+              startIcon={<FilterList />}
               onClick={() => {
                 setSearchQuery('');
                 setFilterSource('');
@@ -648,7 +654,7 @@ const EnhancedArticles = () => {
       {/* Articles Display */}
       {articles.length === 0 && !loading ? (
         <Paper sx={{ p: 4, textAlign: 'center' }}>
-          <ArticleIcon sx={{ fontSize: 64, color: 'text.secondary', mb: 2 }} />
+          <Article sx={{ fontSize: 64, color: 'text.secondary', mb: 2 }} />
           <Typography variant="h6" color="text.secondary" gutterBottom>
             No articles found
           </Typography>
@@ -820,7 +826,7 @@ const EnhancedArticles = () => {
             onClick={handleAddToStorylineConfirm}
             variant="contained"
             disabled={!selectedStorylineId || storylines.length === 0}
-            startIcon={<AddIcon />}
+            startIcon={<Add />}
           >
             Add to Storyline
           </Button>

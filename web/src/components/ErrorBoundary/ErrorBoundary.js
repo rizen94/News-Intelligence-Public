@@ -1,4 +1,4 @@
-import { Error as ErrorIcon, Refresh as RefreshIcon } from '@mui/icons-material';
+import { Error as ErrorIcon, Refresh } from '@mui/icons-material';
 import { Box, Typography, Button, Paper } from '@mui/material';
 import React from 'react';
 
@@ -57,7 +57,7 @@ class ErrorBoundary extends React.Component {
             </Typography>
             <Button
               variant="contained"
-              startIcon={<RefreshIcon />}
+              startIcon={<Refresh />}
               onClick={this.handleRetry}
               sx={{ mr: 2 }}
             >

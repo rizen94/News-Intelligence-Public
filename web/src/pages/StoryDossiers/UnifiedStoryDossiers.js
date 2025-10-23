@@ -1,17 +1,17 @@
 import {
-  Add as AddIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
+  Add,
+  Edit,
+  Delete,
   Build as BuildIcon,
   AutoAwesome,
   Timeline as TimelineIcon,
   Notifications as NotificationsIcon,
   TrendingUp as TrendingUpIcon,
   Psychology as PsychologyIcon,
-  ExpandMore as ExpandMoreIcon,
+  ExpandMore,
   Visibility as ViewIcon,
-  Refresh as RefreshIcon,
-  Search as SearchIcon,
+  Refresh,
+  Search,
 } from '@mui/icons-material';
 import {
   Box,
@@ -185,7 +185,7 @@ const UnifiedStoryDossiers = () => {
           <Button
             variant="outlined"
             size="small"
-            startIcon={<EditIcon />}
+            startIcon={<Edit />}
             onClick={() => handleThreadClick(thread)}
             className="unified-button-sm"
           >
@@ -194,7 +194,7 @@ const UnifiedStoryDossiers = () => {
           <Button
             variant="outlined"
             size="small"
-            startIcon={<DeleteIcon />}
+            startIcon={<Delete />}
             onClick={() => handleDeleteThread(thread.id)}
             color="error"
             className="unified-button-sm"
@@ -229,7 +229,7 @@ const UnifiedStoryDossiers = () => {
           <Box display="flex" gap={1}>
             <Button
               variant="contained"
-              startIcon={<AddIcon />}
+              startIcon={<Add />}
               onClick={handleCreateThread}
               className="unified-button"
             >
@@ -237,7 +237,7 @@ const UnifiedStoryDossiers = () => {
             </Button>
             <Tooltip title="Refresh Story Threads">
               <IconButton onClick={loadStoryThreads} color="primary">
-                <RefreshIcon />
+                <Refresh />
               </IconButton>
             </Tooltip>
           </Box>
@@ -315,7 +315,7 @@ const UnifiedStoryDossiers = () => {
                 InputProps={{
                   startAdornment: (
                     <InputAdornment position="start">
-                      <SearchIcon />
+                      <Search />
                     </InputAdornment>
                   ),
                 }}

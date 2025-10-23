@@ -1,7 +1,7 @@
 import {
-  Search as SearchIcon,
-  FilterList as FilterIcon,
-  Article as ArticleIcon,
+  Search,
+  FilterList,
+  Article,
   GroupWork as ClusterIcon,
   Person as PersonIcon,
   Business as BusinessIcon,
@@ -9,10 +9,10 @@ import {
   TrendingUp as TrendingUpIcon,
   AutoAwesome,
   Build as BuildIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
+  Edit,
+  Delete,
   Visibility as ViewIcon,
-  Refresh as RefreshIcon,
+  Refresh,
 } from '@mui/icons-material';
 import {
   Box,
@@ -169,14 +169,14 @@ const UnifiedArticlesAnalysis = () => {
         {/* Article Stats */}
         <div className="unified-content-card unified-fade-in">
           <div className="unified-content-header">
-            <ArticleIcon sx={{ mr: 1 }} />
+            <Article sx={{ mr: 1 }} />
             <div className="unified-content-title">Article Overview</div>
           </div>
           <div className="unified-content-body">
             <div className="unified-grid unified-grid-4">
               <div className="unified-stat-card">
                 <div className="unified-stat-card-content">
-                  <ArticleIcon sx={{ fontSize: 40, color: 'primary.main' }} />
+                  <Article sx={{ fontSize: 40, color: 'primary.main' }} />
                   <Typography variant="h4" fontWeight="bold">{articles.length}</Typography>
                   <Typography variant="body2" color="textSecondary">Total Articles</Typography>
                 </div>
@@ -209,7 +209,7 @@ const UnifiedArticlesAnalysis = () => {
         {/* Filters */}
         <div className="unified-content-card unified-fade-in">
           <div className="unified-content-header">
-            <FilterIcon sx={{ mr: 1 }} />
+            <FilterList sx={{ mr: 1 }} />
             <div className="unified-content-title">Article Filters</div>
           </div>
           <div className="unified-content-body">
@@ -223,7 +223,7 @@ const UnifiedArticlesAnalysis = () => {
                 InputProps={{
                   startAdornment: (
                     <InputAdornment position="start">
-                      <SearchIcon />
+                      <Search />
                     </InputAdornment>
                   ),
                 }}
@@ -277,20 +277,20 @@ const UnifiedArticlesAnalysis = () => {
         {/* Articles List */}
         <div className="unified-content-card unified-fade-in">
           <div className="unified-content-header">
-            <ArticleIcon sx={{ mr: 1 }} />
+            <Article sx={{ mr: 1 }} />
             <div className="unified-content-title">
               {filteredArticles.length} Articles Found
             </div>
             <Tooltip title="Refresh Articles">
               <IconButton onClick={loadData} color="primary">
-                <RefreshIcon />
+                <Refresh />
               </IconButton>
             </Tooltip>
           </div>
           <div className="unified-content-body">
             {filteredArticles.length === 0 ? (
               <Box textAlign="center" py={4}>
-                <ArticleIcon sx={{ fontSize: 60, color: 'text.secondary', mb: 2 }} />
+                <Article sx={{ fontSize: 60, color: 'text.secondary', mb: 2 }} />
                 <Typography variant="h6" color="text.secondary">
                   No articles found
                 </Typography>
@@ -418,7 +418,7 @@ const UnifiedArticlesAnalysis = () => {
           {/* Processed Articles */}
           <div className="unified-content-card unified-fade-in">
             <div className="unified-content-header">
-              <ArticleIcon sx={{ mr: 1 }} />
+              <Article sx={{ mr: 1 }} />
               <div className="unified-content-title">Processed Today</div>
             </div>
             <div className="unified-content-body">
@@ -568,7 +568,7 @@ const UnifiedArticlesAnalysis = () => {
 
           <div className="unified-stat-card unified-fade-in">
             <div className="unified-stat-card-content">
-              <ArticleIcon sx={{ fontSize: 40 }} className="unified-stat-icon" />
+              <Article sx={{ fontSize: 40 }} className="unified-stat-icon" />
               <div className="unified-stat-number" style={{ color: '#f57c00' }}>
                 {entities.length}
               </div>
@@ -640,7 +640,7 @@ const UnifiedArticlesAnalysis = () => {
           </Typography>
           <Tooltip title="Refresh All Data">
             <IconButton onClick={loadData} color="primary">
-              <RefreshIcon />
+              <Refresh />
             </IconButton>
           </Tooltip>
         </Box>
@@ -658,7 +658,7 @@ const UnifiedArticlesAnalysis = () => {
       <div className="unified-section">
         <div className="unified-content-card unified-fade-in">
           <Tabs value={activeTab} onChange={(e, newValue) => setActiveTab(newValue)}>
-            <Tab label="Articles" icon={<ArticleIcon />} />
+            <Tab label="Articles" icon={<Article />} />
             <Tab label="Daily Digest" icon={<TrendingUpIcon />} />
             <Tab label="Clusters" icon={<ClusterIcon />} />
             <Tab label="Entities" icon={<AutoAwesome />} />

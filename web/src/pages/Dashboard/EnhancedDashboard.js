@@ -1,18 +1,18 @@
 import {
   Dashboard as DashboardIcon,
-  Article as ArticleIcon,
+  Article,
   RssFeed as RssFeedIcon,
   Timeline as TimelineIcon,
-  Refresh as RefreshIcon,
+  Refresh,
   Warning as WarningIcon,
   CheckCircle as CheckCircleIcon,
-  Schedule as ScheduleIcon,
+  Schedule,
   Speed as SpeedIcon,
   Memory as MemoryIcon,
   Storage as StorageIcon,
   NetworkCheck as NetworkIcon,
   Psychology as PsychologyIcon,
-  Analytics as AnalyticsIcon,
+  Analytics,
   AutoAwesome as AutoAwesomeIcon,
   PlayArrow as PlayArrowIcon,
   Stop as StopIcon,
@@ -47,6 +47,10 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { apiService } from '../../services/apiService.ts';
 
 const EnhancedDashboard = () => {
+
+  // Topic clustering state
+  const [topics, setTopics] = useState([]);
+  const [clustering, setClustering] = useState(false);
   const [loading, setLoading] = useState(true);
   const [systemStatus, setSystemStatus] = useState(null);
   const [error, setError] = useState(null);
@@ -328,7 +332,7 @@ const EnhancedDashboard = () => {
           </Typography>
           <Tooltip title="Refresh Data">
             <IconButton onClick={handleRefresh} disabled={loading}>
-              <RefreshIcon />
+              <Refresh />
             </IconButton>
           </Tooltip>
         </Box>
@@ -405,7 +409,7 @@ const EnhancedDashboard = () => {
           <Card>
             <CardContent>
               <Box display="flex" alignItems="center" mb={2}>
-                <ArticleIcon color="primary" sx={{ mr: 1 }} />
+                <Article color="primary" sx={{ mr: 1 }} />
                 <Typography variant="h6">Articles</Typography>
               </Box>
               <Typography variant="h4" color="primary">
@@ -532,7 +536,7 @@ const EnhancedDashboard = () => {
                   variant={analysisRunning ? 'contained' : 'outlined'}
                   color={analysisRunning ? 'warning' : 'primary'}
                   size="small"
-                  startIcon={analysisRunning ? <StopIcon /> : <AnalyticsIcon />}
+                  startIcon={analysisRunning ? <StopIcon /> : <Analytics />}
                   onClick={() => handleProcessAction('analysis')}
                   disabled={masterRunning || pipelineRunning || rssRunning}
                   fullWidth
@@ -603,7 +607,7 @@ const EnhancedDashboard = () => {
                 </Grid>
                 <Grid item xs={12} md={4}>
                   <Paper sx={{ p: 2, textAlign: 'center' }}>
-                    <AnalyticsIcon color="primary" sx={{ fontSize: 40, mb: 1 }} />
+                    <Analytics color="primary" sx={{ fontSize: 40, mb: 1 }} />
                     <Typography variant="h6">Impact Assessment</Typography>
                     <Typography variant="body2" color="text.secondary">
                       Evaluate potential impacts across dimensions
@@ -613,7 +617,7 @@ const EnhancedDashboard = () => {
                 </Grid>
                 <Grid item xs={12} md={4}>
                   <Paper sx={{ p: 2, textAlign: 'center' }}>
-                    <ScheduleIcon color="primary" sx={{ fontSize: 40, mb: 1 }} />
+                    <Schedule color="primary" sx={{ fontSize: 40, mb: 1 }} />
                     <Typography variant="h6">Predictive Analysis</Typography>
                     <Typography variant="body2" color="text.secondary">
                       Forecast future developments
@@ -634,7 +638,7 @@ const EnhancedDashboard = () => {
                 Quick Actions
               </Typography>
               <Box display="flex" gap={2} flexWrap="wrap">
-                <Button variant="contained" startIcon={<ArticleIcon />}>
+                <Button variant="contained" startIcon={<Article />}>
                   View Articles
                 </Button>
                 <Button variant="outlined" startIcon={<RssFeedIcon />}>
@@ -643,12 +647,12 @@ const EnhancedDashboard = () => {
                 <Button variant="outlined" startIcon={<TimelineIcon />}>
                   Create Storyline
                 </Button>
-                <Button variant="outlined" startIcon={<AnalyticsIcon />}>
+                <Button variant="outlined" startIcon={<Analytics />}>
                   View Analytics
                 </Button>
                 <Button
                   variant="outlined"
-                  startIcon={<RefreshIcon />}
+                  startIcon={<Refresh />}
                   onClick={handleRefresh}
                   disabled={loading}
                 >
@@ -711,7 +715,7 @@ const EnhancedDashboard = () => {
                     </ListItem>
                     <ListItem>
                       <ListItemIcon>
-                        <ScheduleIcon />
+                        <Schedule />
                       </ListItemIcon>
                       <ListItemText
                         primary="Last Update"

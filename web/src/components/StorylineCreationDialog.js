@@ -1,4 +1,4 @@
-import { Add as AddIcon, Close as CloseIcon } from '@mui/icons-material';
+import { Add, Close as CloseIcon } from '@mui/icons-material';
 import {
   Dialog,
   DialogTitle,
@@ -240,7 +240,7 @@ const StorylineCreationDialog = ({
                 variant="outlined"
                 onClick={handleAddTag}
                 disabled={!newTag.trim() || loading}
-                startIcon={<AddIcon />}
+                startIcon={<Add />}
               >
                 Add
               </Button>
@@ -274,7 +274,7 @@ const StorylineCreationDialog = ({
           onClick={handleSubmit}
           variant="contained"
           disabled={!isFormValid || loading}
-          startIcon={loading ? <CircularProgress size={20} /> : <AddIcon />}
+          startIcon={loading ? <CircularProgress size={20} /> : <Add />}
         >
           {loading ? 'Creating...' : 'Create Storyline'}
         </Button>
