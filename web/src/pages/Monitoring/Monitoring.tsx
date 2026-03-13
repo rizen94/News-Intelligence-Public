@@ -56,6 +56,10 @@ const Monitoring = () => {
   const [pipelineStatus, setPipelineStatus] = useState(null);
   const [pipelinePerformance, setPipelinePerformance] = useState(null);
   const [pipelineTraces, setPipelineTraces] = useState([]);
+  const [orchestratorDashboard, setOrchestratorDashboard] = useState(null);
+  const [dbStats, setDbStats] = useState(null);
+  const [devices, setDevices] = useState(null);
+  const [healthFeeds, setHealthFeeds] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [lastUpdate, setLastUpdate] = useState(null);
@@ -284,7 +288,15 @@ const Monitoring = () => {
 
       console.log('🔍 Starting to load monitoring data...');
 
-      const [systemResponse, pipelineStatusResponse, healthResponse] = await Promise.allSettled([
+      const [
+        systemResponse,
+        pipelineStatusResponse,
+        healthResponse,
+        orchestratorResponse,
+        dbStatsResponse,
+        devicesResponse,
+        healthFeedsResponse,
+      ] = await Promise.allSettled([
         apiService.getMonitoringDashboard().catch((err: any) => {
           console.warn('Monitoring dashboard error:', err);
           return { success: false, data: null };
@@ -297,6 +309,13 @@ const Monitoring = () => {
           console.warn('Health check error:', err);
           return { success: false, status: 'unknown' };
         }),
+        apiService.getOrchestratorDashboard().catch((err: any) => {
+          console.warn('Orchestrator dashboard error:', err);
+          return { status: {}, error: (err && err.message) || 'Unavailable' };
+        }),
+        apiService.getDatabaseStats().catch((err: any) => ({ success: false, data: null })),
+        apiService.getDevices().catch((err: any) => ({ success: false, data: null })),
+        apiService.getHealthFeeds().catch((err: any) => ({ success: false, data: null })),
       ]);
 
       const monitoringResult = systemResponse.status === 'fulfilled' && systemResponse.value?.success
@@ -392,6 +411,25 @@ const Monitoring = () => {
           ? tracesResponse.data.traces
           : [],
       );
+      const orchData = orchestratorResponse.status === 'fulfilled' && orchestratorResponse.value && !orchestratorResponse.value.error
+        ? orchestratorResponse.value
+        : null;
+      setOrchestratorDashboard(orchData);
+      if (dbStatsResponse.status === 'fulfilled' && dbStatsResponse.value?.success && dbStatsResponse.value?.data) {
+        setDbStats(dbStatsResponse.value.data);
+      } else {
+        setDbStats(null);
+      }
+      if (devicesResponse.status === 'fulfilled' && devicesResponse.value?.success && devicesResponse.value?.data) {
+        setDevices(devicesResponse.value.data);
+      } else {
+        setDevices(null);
+      }
+      if (healthFeedsResponse.status === 'fulfilled' && healthFeedsResponse.value?.success && healthFeedsResponse.value?.data) {
+        setHealthFeeds(healthFeedsResponse.value.data);
+      } else {
+        setHealthFeeds(null);
+      }
       setLastUpdate(new Date());
 
       // Check if pipeline is running
@@ -1074,6 +1112,123 @@ Do you want to proceed with running AI sentiment analysis?`,
           </Card>
         </Grid>
 
+        {/* Resource & Health — Database, Devices, API Health */}
+        <Grid item xs={12}>
+          <Typography variant='h6' sx={{ mb: 1 }}>
+            <StorageIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
+            Resource & Health (all domains)
+          </Typography>
+        </Grid>
+        <Grid item xs={12} md={4}>
+          <Card sx={{ height: '100%' }}>
+            <CardContent>
+              <Typography variant='subtitle1' gutterBottom color='primary'>
+                Database
+              </Typography>
+              {dbStats ? (
+                <>
+                  <Typography variant='body2'>
+                    <strong>Size:</strong> {dbStats.size_pretty}
+                  </Typography>
+                  <Typography variant='body2'>
+                    <strong>Tables:</strong> {dbStats.total_tables ?? 0}
+                  </Typography>
+                  <Typography variant='body2'>
+                    <strong>Articles:</strong> {(dbStats.totals?.articles ?? 0).toLocaleString()}
+                  </Typography>
+                  <Typography variant='body2'>
+                    <strong>Storylines:</strong> {(dbStats.totals?.storylines ?? 0).toLocaleString()}
+                  </Typography>
+                  <Typography variant='body2'>
+                    <strong>RSS feeds:</strong> {(dbStats.totals?.rss_feeds ?? 0).toLocaleString()}
+                  </Typography>
+                </>
+              ) : (
+                <Typography variant='body2' color='text.secondary'>Loading…</Typography>
+              )}
+            </CardContent>
+          </Card>
+        </Grid>
+        <Grid item xs={12} md={4}>
+          <Card sx={{ height: '100%' }}>
+            <CardContent>
+              <Typography variant='subtitle1' gutterBottom color='primary'>
+                Devices (Legion, Widow, NAS)
+              </Typography>
+              {devices?.devices?.length ? (
+                <Box component='ul' sx={{ m: 0, pl: 2 }}>
+                  {devices.devices.map((d: any) => (
+                    <li key={d.name}>
+                      <Typography variant='body2'>
+                        <strong>{d.name}</strong> ({d.type})
+                        {d.disk != null && (
+                          <> — Disk: {d.disk.percent}% used</>
+                        )}
+                        {d.project_usage_bytes != null && (
+                          <> — Project: {(d.project_usage_bytes / 1024 / 1024).toFixed(1)} MB</>
+                        )}
+                        {d.processes?.length != null && (
+                          <> — {d.processes.length} processes</>
+                        )}
+                        {d.status && d.status !== 'ok' && (
+                          <Chip size='small' label={d.status} sx={{ ml: 0.5 }} />
+                        )}
+                      </Typography>
+                    </li>
+                  ))}
+                </Box>
+              ) : (
+                <Typography variant='body2' color='text.secondary'>Loading…</Typography>
+              )}
+              {devices?.total_project_usage_bytes != null && (
+                <Typography variant='body2' sx={{ mt: 1 }}>
+                  Total project space: {(devices.total_project_usage_bytes / 1024 / 1024).toFixed(1)} MB
+                </Typography>
+              )}
+            </CardContent>
+          </Card>
+        </Grid>
+        <Grid item xs={12} md={4}>
+          <Card sx={{ height: '100%' }}>
+            <CardContent>
+              <Typography variant='subtitle1' gutterBottom color='primary'>
+                API Health Feeds
+              </Typography>
+              {healthFeeds?.feeds?.length ? (
+                <Box component='ul' sx={{ m: 0, pl: 2 }}>
+                  {healthFeeds.feeds.map((f: any) => (
+                    <li key={f.name}>
+                      <Typography variant='body2'>
+                        {f.last_ok === true ? (
+                          <CheckCircleIcon sx={{ fontSize: 16, color: 'success.main', verticalAlign: 'middle', mr: 0.5 }} />
+                        ) : f.last_ok === false ? (
+                          <WarningIcon sx={{ fontSize: 16, color: 'warning.main', verticalAlign: 'middle', mr: 0.5 }} />
+                        ) : null}
+                        <strong>{f.name}</strong>
+                        {f.last_message != null && ` — ${f.last_message}`}
+                        {f.last_check_at && (
+                          <Typography component='span' variant='caption' display='block'>
+                            Last check: {new Date(f.last_check_at).toLocaleString()}
+                          </Typography>
+                        )}
+                      </Typography>
+                    </li>
+                  ))}
+                </Box>
+              ) : (
+                <Typography variant='body2' color='text.secondary'>
+                  {healthFeeds ? 'No feeds configured or health monitor not run yet.' : 'Loading…'}
+                </Typography>
+              )}
+              {healthFeeds?.interval_seconds && (
+                <Typography variant='caption' color='text.secondary' display='block' sx={{ mt: 1 }}>
+                  Health monitor runs every {healthFeeds.interval_seconds}s; alerts created on failure.
+                </Typography>
+              )}
+            </CardContent>
+          </Card>
+        </Grid>
+
         {/* Pipeline Status */}
         <Grid item xs={12} md={6}>
           <Card
@@ -1119,6 +1274,55 @@ Do you want to proceed with running AI sentiment analysis?`,
                   </Box>
                 </Grid>
               </Grid>
+            </CardContent>
+          </Card>
+        </Grid>
+
+        {/* Orchestrator Coordinator */}
+        <Grid item xs={12} md={6}>
+          <Card
+            sx={{ height: '300px', display: 'flex', flexDirection: 'column' }}
+          >
+            <CardContent
+              sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}
+            >
+              <Typography variant='h6' gutterBottom>
+                <PsychologyIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
+                Orchestrator
+              </Typography>
+              {orchestratorDashboard ? (
+                <>
+                  <Box display='flex' alignItems='center' gap={2} mb={2}>
+                    <Chip
+                      icon={orchestratorDashboard.status?.running ? getStatusIcon('running') : getStatusIcon('idle')}
+                      label={orchestratorDashboard.status?.running ? 'Running' : 'Idle'}
+                      color={orchestratorDashboard.status?.running ? 'success' : 'default'}
+                      size='medium'
+                    />
+                    <Typography variant='body2' color='text.secondary'>
+                      Cycle: {orchestratorDashboard.status?.current_cycle ?? '—'}
+                    </Typography>
+                  </Box>
+                  <Box sx={{ flex: 1 }}>
+                    <Typography variant='body2' color='text.secondary' paragraph>
+                      Collection governor, learning, and resource coordination. Decision log and metrics available via API.
+                    </Typography>
+                    <Button
+                      size='small'
+                      variant='outlined'
+                      href='/api/orchestrator/dashboard'
+                      target='_blank'
+                      rel='noopener noreferrer'
+                    >
+                      Open dashboard API
+                    </Button>
+                  </Box>
+                </>
+              ) : (
+                <Typography variant='body2' color='text.secondary'>
+                  Orchestrator dashboard unavailable (API not running or not configured).
+                </Typography>
+              )}
             </CardContent>
           </Card>
         </Grid>

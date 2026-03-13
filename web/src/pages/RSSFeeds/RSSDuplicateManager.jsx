@@ -61,9 +61,9 @@ const RSSDuplicateManager = () => {
     setError(null);
     try {
       const [duplicatesRes, similarRes, statsRes] = await Promise.all([
-        api.get('/api/v4/rss-feeds/duplicates/exact'),
-        api.get('/api/v4/rss-feeds/duplicates/similar'),
-        api.get('/api/v4/rss-feeds/duplicates/stats'),
+        api.get('/api/rss_feeds/duplicates/exact'),
+        api.get('/api/rss_feeds/duplicates/similar'),
+        api.get('/api/rss_feeds/duplicates/stats'),
       ]);
 
       if (duplicatesRes.data?.success) {
@@ -99,7 +99,7 @@ const RSSDuplicateManager = () => {
     setLoading(true);
     try {
       const response = await api.get(
-        '/api/v4/rss-feeds/duplicates/detect',
+        '/api/rss_feeds/duplicates/detect',
       );
       if (response.data?.success) {
         setDuplicates(response.data.data?.exact_duplicates || []);
@@ -121,7 +121,7 @@ const RSSDuplicateManager = () => {
     setLoading(true);
     try {
       const response = await api.post(
-        '/api/v4/rss-feeds/duplicates/auto-merge',
+        '/api/rss_feeds/duplicates/auto_merge',
         null,
         {
           params: { dry_run: dryRun },
@@ -147,7 +147,7 @@ const RSSDuplicateManager = () => {
     setLoading(true);
     try {
       const response = await api.post(
-        '/api/v4/rss-feeds/duplicates/prevent',
+        '/api/rss_feeds/duplicates/prevent',
       );
 
       if (response.data?.success) {

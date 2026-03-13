@@ -194,7 +194,7 @@ const MarketPatterns: React.FC = () => {
         <>
           <Box sx={{ mb: 2 }}>
             <Chip
-              label="API Endpoint: /api/v4/finance/finance/market-patterns"
+              label="API Endpoint: /api/finance/finance/market-patterns"
               color="info"
               size="small"
             />

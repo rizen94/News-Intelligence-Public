@@ -28,7 +28,7 @@ const Header: React.FC = () => {
       <div className='header-content'>
         <div className='header-left'>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            <h1>News Intelligence System v4.0</h1>
+            <h1>News Intelligence System v5.0</h1>
             <Chip
               label={domainName}
               sx={{

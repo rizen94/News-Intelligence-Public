@@ -385,7 +385,7 @@ const MarketResearch: React.FC = () => {
                       Market trends and analytics will be displayed here once the backend API is implemented.
                     </Typography>
                     <Box sx={{ mt: 2 }}>
-                      <Chip label="API Endpoint: /api/v4/finance/finance/market-trends" color="info" size="small" />
+                      <Chip label="API Endpoint: /api/finance/finance/market-trends" color="info" size="small" />
                     </Box>
                   </Box>
                 ) : (

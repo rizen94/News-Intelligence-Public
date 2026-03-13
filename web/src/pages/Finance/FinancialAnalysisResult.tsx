@@ -251,7 +251,17 @@ export default function FinancialAnalysisResult() {
         }
       } catch (err: any) {
         if (!cancelled) {
-          setError(err?.message || 'Failed to fetch result');
+          const status = err?.response?.status;
+          const detail = err?.response?.data?.detail;
+          if (status === 503 && detail) {
+            setError(`Backend: ${detail}`);
+          } else if (status != null && detail) {
+            setError(`Request failed (${status}): ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`);
+          } else if (err?.message === 'Network Error' || !err?.response) {
+            setError('Cannot reach API. Check that the backend is running and the API URL (e.g. proxy or VITE_API_URL) is correct.');
+          } else {
+            setError(err?.message || 'Failed to fetch result');
+          }
           setLoading(false);
         }
         return;

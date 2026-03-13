@@ -51,6 +51,13 @@ const Navigation: React.FC = () => {
   // Intelligence sub-pages (only built-out features per docs)
   const intelligenceNavItems = [
     { path: '/intelligence/watchlist', label: 'Watchlist', icon: '👁️' },
+    { path: '/intelligence/entity-profiles', label: 'Entity Profiles', icon: '👤' },
+    { path: '/intelligence/entity-management', label: 'Entity Management', icon: '⚙️' },
+    { path: '/intelligence/contexts', label: 'Context Browser', icon: '📄' },
+    { path: '/intelligence/tracked-events', label: 'Tracked Events', icon: '📅' },
+    { path: '/intelligence/search', label: 'Intelligence Search', icon: '🔍' },
+    { path: '/intelligence/collection-watch', label: 'Collection & pipeline', icon: '▶️' },
+    { path: '/intelligence/context-centric-status', label: 'Context Pipeline', icon: '📊' },
   ];
 
   // Admin/system navigation items

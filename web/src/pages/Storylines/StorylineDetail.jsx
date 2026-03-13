@@ -481,7 +481,7 @@ const StorylineDetail = () => {
 
   const checkCachedSynthesis = async() => {
     try {
-      const response = await fetch(`/api/v4/${effectiveDomain}/synthesis/storyline/${id}/cached`);
+      const response = await fetch(`/api/${effectiveDomain}/synthesis/storyline/${id}/cached`);
       if (response.ok) {
         const data = await response.json();
         if (data.has_synthesis) {
@@ -496,7 +496,7 @@ const StorylineDetail = () => {
   const handleGenerateSynthesis = async(regenerate = false) => {
     try {
       setSynthesisLoading(true);
-      const response = await fetch(`/api/v4/${effectiveDomain}/synthesis/storyline/${id}`, {
+      const response = await fetch(`/api/${effectiveDomain}/synthesis/storyline/${id}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

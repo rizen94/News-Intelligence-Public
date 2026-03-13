@@ -20,7 +20,7 @@ const StorylineCreationDialog = ({ open, onClose, onCreated }) => {
       setLoading(true);
       setError(null);
       const response = await api.post(
-        '/api/v4/storyline-management/storylines',
+        '/api/storyline-management/storylines',
         {
           title,
           description,

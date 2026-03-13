@@ -106,7 +106,7 @@ const ArticleReader = ({ article, open, onClose, onAddToStoryline }) => {
 
   const loadStorylines = async() => {
     try {
-      const response = await api.get('/api/v4/storyline-management/storylines');
+      const response = await api.get('/api/storyline-management/storylines');
       const data = response.data;
       if (data.success) setStorylines(data.data?.storylines || data.data || []);
     } catch (e) {
@@ -331,7 +331,7 @@ const ArticleReader = ({ article, open, onClose, onAddToStoryline }) => {
             <Box display='flex' flexWrap='wrap' gap={1} mb={2}>
               <Chip
                 icon={<Source />}
-                label={article.source}
+                label={article.source || article.source_domain || 'Unknown'}
                 size='small'
                 color='primary'
                 variant='outlined'
@@ -363,11 +363,11 @@ const ArticleReader = ({ article, open, onClose, onAddToStoryline }) => {
             </Box>
 
             <Box display='flex' flexWrap='wrap' gap={2} color='text.secondary'>
-              {article.published_at && (
+              {(article.published_at || article.published_date) && (
                 <Box display='flex' alignItems='center' gap={0.5}>
                   <CalendarIcon fontSize='small' />
                   <Typography variant='body2'>
-                    {new Date(article.published_at).toLocaleDateString()}
+                    {new Date(article.published_at || article.published_date).toLocaleDateString()}
                   </Typography>
                 </Box>
               )}

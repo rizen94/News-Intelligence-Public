@@ -69,10 +69,10 @@ const ArticleDeduplicationManager = () => {
     try {
       const [duplicatesRes, contentRes, similaritiesRes, statsRes] =
         await Promise.all([
-          api.get('/api/v4/articles/duplicates/url'),
-          api.get('/api/v4/articles/duplicates/content'),
-          api.get('/api/v4/articles/duplicates/similar'),
-          api.get('/api/v4/articles/duplicates/stats'),
+          api.get('/api/articles/duplicates/url'),
+          api.get('/api/articles/duplicates/content'),
+          api.get('/api/articles/duplicates/similar'),
+          api.get('/api/articles/duplicates/stats'),
         ]);
 
       if (duplicatesRes.data?.success) {
@@ -114,7 +114,7 @@ const ArticleDeduplicationManager = () => {
     setLoading(true);
     try {
       const response = await api.get(
-        '/api/v4/articles/duplicates/detect',
+        '/api/articles/duplicates/detect',
       );
       if (response.data?.success) {
         setDuplicates(response.data.data?.url_duplicates || []);
@@ -137,7 +137,7 @@ const ArticleDeduplicationManager = () => {
     setLoading(true);
     try {
       const response = await api.post(
-        '/api/v4/articles/duplicates/auto-merge',
+        '/api/articles/duplicates/auto_merge',
         null,
         {
           params: { dry_run: dryRun },
@@ -163,7 +163,7 @@ const ArticleDeduplicationManager = () => {
     setLoading(true);
     try {
       const response = await api.post(
-        '/api/v4/articles/duplicates/prevent',
+        '/api/articles/duplicates/prevent',
       );
 
       if (response.data?.success) {

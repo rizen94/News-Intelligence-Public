@@ -73,7 +73,17 @@ export default function FinancialAnalysis() {
         setError('No task ID returned');
       }
     } catch (err: any) {
-      setError(err?.message || 'Failed to submit analysis');
+      const status = err?.response?.status;
+      const detail = err?.response?.data?.detail;
+      if (status === 503 && detail) {
+        setError(`Backend: ${detail}`);
+      } else if (status != null && detail) {
+        setError(`Request failed (${status}): ${typeof detail === 'string' ? detail : String(detail)}`);
+      } else if (err?.message === 'Network Error' || !err?.response) {
+        setError('Cannot reach API. Check that the backend is running and the API URL is correct.');
+      } else {
+        setError(err?.message || 'Failed to submit analysis');
+      }
     } finally {
       setSubmitting(false);
     }

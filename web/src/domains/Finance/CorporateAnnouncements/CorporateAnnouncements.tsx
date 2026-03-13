@@ -206,7 +206,7 @@ const CorporateAnnouncements: React.FC = () => {
               {total} announcement{total !== 1 ? 's' : ''} found
             </Typography>
             <Chip
-              label="API Endpoint: /api/v4/finance/finance/corporate-announcements"
+              label="API Endpoint: /api/finance/finance/corporate-announcements"
               color="info"
               size="small"
             />

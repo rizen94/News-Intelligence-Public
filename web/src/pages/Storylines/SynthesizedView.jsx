@@ -83,7 +83,7 @@ function SynthesizedView() {
     try {
       // First try to load cached synthesis (unless forcing regenerate)
       if (!forceRegenerate) {
-        const cachedResponse = await fetch(`/api/v4/${domain}/synthesis/storyline/${id}/cached`);
+        const cachedResponse = await fetch(`/api/${domain}/synthesis/storyline/${id}/cached`);
         if (cachedResponse.ok) {
           const cachedData = await cachedResponse.json();
           if (cachedData.has_synthesis && cachedData.content) {
@@ -107,7 +107,7 @@ function SynthesizedView() {
       }
 
       // Generate fresh synthesis
-      const response = await fetch(`/api/v4/${domain}/synthesis/storyline/${id}`, {
+      const response = await fetch(`/api/${domain}/synthesis/storyline/${id}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -147,7 +147,7 @@ function SynthesizedView() {
 
   async function loadQuality() {
     try {
-      const response = await fetch(`/api/v4/${domain}/synthesis/quality/${id}`);
+      const response = await fetch(`/api/${domain}/synthesis/quality/${id}`);
       if (response.ok) {
         const data = await response.json();
         setQuality(data);
@@ -159,7 +159,7 @@ function SynthesizedView() {
 
   async function downloadMarkdown() {
     try {
-      const response = await fetch(`/api/v4/${domain}/synthesis/storyline/${id}/markdown?depth=${depth}`);
+      const response = await fetch(`/api/${domain}/synthesis/storyline/${id}/markdown?depth=${depth}`);
       if (response.ok) {
         const data = await response.json();
         const blob = new Blob([data.markdown], { type: 'text/markdown' });

@@ -132,13 +132,13 @@ const ArticleDetail = () => {
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
             <Typography variant='body2' color='text.secondary'>
-              {article.source || 'Unknown Source'}
+              {article.source || article.source_domain || 'Unknown Source'}
             </Typography>
             <Typography variant='body2' color='text.secondary'>
               •
             </Typography>
             <Typography variant='body2' color='text.secondary'>
-              {formatDate(article.published_date)}
+              {formatDate(article.published_date || article.published_at)}
             </Typography>
             {article.category && (
               <>
@@ -150,13 +150,13 @@ const ArticleDetail = () => {
             )}
           </Box>
 
-          {article.summary && (
+          {(article.summary || article.excerpt) && (
             <Typography
               variant='h6'
               color='text.secondary'
               sx={{ mb: 3, fontStyle: 'italic' }}
             >
-              {article.summary}
+              {article.summary || article.excerpt}
             </Typography>
           )}
         </Box>
@@ -168,7 +168,7 @@ const ArticleDetail = () => {
             variant='body1'
             sx={{ lineHeight: 1.8, whiteSpace: 'pre-wrap' }}
           >
-            {article.content || 'No content available for this article.'}
+            {article.content || article.excerpt || article.summary || 'No content available for this article.'}
           </Typography>
         </Box>
 
