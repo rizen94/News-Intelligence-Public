@@ -1142,7 +1142,11 @@ def _enrich_articles_batch_parallel(*, batch_size: int, parallel: int) -> int:
             pass
 
 
-def enrich_articles_batch(batch_size: int = 20) -> int:
+def enrich_articles_batch(
+    batch_size: int = 20,
+    *,
+    scoped_ids_by_schema: dict[str, list[int]] | None = None,
+) -> int:
     """
     Drain enrichment backlog: select by enrichment_status/attempts, fetch with trafilatura (10s timeout),
     update status and attempts; keep RSS content on failure; prune after 3 attempts.
@@ -1151,10 +1155,12 @@ def enrich_articles_batch(batch_size: int = 20) -> int:
     Fair share: each active domain may fetch up to ceil(batch_size / n_domains) candidates per call
     (capped by remaining success budget), so high display_order silos are not starved by earlier domains.
 
+    When ``scoped_ids_by_schema`` is set (spine work-queue claim), only those article IDs are enriched.
+
     Set CONTENT_ENRICHMENT_FETCH_PARALLEL>1 for parallel HTTP (DB not held across fetch).
     """
     parallel = _enrichment_fetch_parallel()
-    if parallel > 1:
+    if parallel > 1 and not scoped_ids_by_schema:
         return _enrich_articles_batch_parallel(batch_size=batch_size, parallel=parallel)
 
     try:
@@ -1208,23 +1214,45 @@ def enrich_articles_batch(batch_size: int = 20) -> int:
                 conn.commit()
                 pending_commits = 0
 
+        scoped_map = scoped_ids_by_schema
         for domain_key, schema_name in pairs:
             if remaining <= 0:
                 break
-            fetch_limit = min(share, remaining)
+            if scoped_map is not None:
+                schema_ids = scoped_map.get(schema_name) or []
+                if not schema_ids:
+                    continue
+                fetch_limit = min(share, remaining, len(schema_ids))
+            else:
+                fetch_limit = min(share, remaining)
             with conn.cursor() as cur:
-                cur.execute(
-                    f"""
-                    SELECT id, url, content, created_at, enrichment_status
-                    FROM {schema_name}.articles
-                    WHERE (enrichment_status IS NULL OR enrichment_status IN ('pending', 'failed', 'pull_deferred'))
-                      AND COALESCE(enrichment_attempts, 0) < 3
-                      AND url IS NOT NULL AND url != ''
-                    ORDER BY COALESCE(enrichment_attempts, 0) ASC, created_at {_ca_ord}
-                    LIMIT %s
-                    """,
-                    (fetch_limit,),
-                )
+                if scoped_map is not None:
+                    id_slice = schema_ids[:fetch_limit]
+                    cur.execute(
+                        f"""
+                        SELECT id, url, content, created_at, enrichment_status
+                        FROM {schema_name}.articles
+                        WHERE id = ANY(%s::int[])
+                          AND (enrichment_status IS NULL OR enrichment_status IN ('pending', 'failed', 'pull_deferred'))
+                          AND COALESCE(enrichment_attempts, 0) < 3
+                          AND url IS NOT NULL AND url != ''
+                        ORDER BY COALESCE(enrichment_attempts, 0) ASC, created_at {_ca_ord}
+                        """,
+                        (id_slice,),
+                    )
+                else:
+                    cur.execute(
+                        f"""
+                        SELECT id, url, content, created_at, enrichment_status
+                        FROM {schema_name}.articles
+                        WHERE (enrichment_status IS NULL OR enrichment_status IN ('pending', 'failed', 'pull_deferred'))
+                          AND COALESCE(enrichment_attempts, 0) < 3
+                          AND url IS NOT NULL AND url != ''
+                        ORDER BY COALESCE(enrichment_attempts, 0) ASC, created_at {_ca_ord}
+                        LIMIT %s
+                        """,
+                        (fetch_limit,),
+                    )
                 rows = cur.fetchall()
 
             for article_id, url, existing_content, created_at, row_status in rows:
