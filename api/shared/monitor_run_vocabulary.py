@@ -21,6 +21,7 @@ MONITOR_SCHEMA_VERSION = "1.1"
 THROUGHPUT_COUNT_KEYS: tuple[str, ...] = (
     "round_processed",
     "total_processed",
+    "articles_enriched",
     "articles_processed",
     "processed",
     "llm_processed",
@@ -40,6 +41,7 @@ THROUGHPUT_COUNT_KEYS: tuple[str, ...] = (
 # Keys that count as iteration-level throughput (exclude cumulative-only for row count).
 ITERATION_THROUGHPUT_KEYS: tuple[str, ...] = (
     "round_processed",
+    "articles_enriched",
     "articles_processed",
     "processed",
     "contexts_processed",

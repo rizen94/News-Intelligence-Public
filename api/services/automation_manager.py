@@ -4392,7 +4392,9 @@ class AutomationManager:
                 enriched = await loop.run_in_executor(
                     None, lambda: enrich_articles_batch(batch_size=_bs)
                 )
-            task.metadata["articles_enriched"] = int(enriched or 0)
+            n_enriched = int(enriched or 0)
+            task.metadata["articles_enriched"] = n_enriched
+            task.metadata["rows_processed"] = n_enriched
             if enriched and enriched > 0:
                 await self._maybe_request_storyline_assembly_after_enrichment()
         except Exception as e:
@@ -6017,6 +6019,14 @@ class AutomationManager:
 
         await loop.run_in_executor(None, _probe_sync)
         self.metrics["last_health_check"] = datetime.now(timezone.utc)
+        try:
+            from services.monitor_backlog_snapshot_service import (
+                maybe_refresh_monitor_backlog_snapshot,
+            )
+
+            await loop.run_in_executor(None, maybe_refresh_monitor_backlog_snapshot)
+        except Exception as e:
+            logger.debug("health_check backlog snapshot refresh: %s", e)
         logger.debug("Health check passed")
 
     async def _standalone_health_check_loop(self):
@@ -6048,6 +6058,14 @@ class AutomationManager:
                 _persist_automation_run(
                     "health_check", started_at, finished_at, True, None
                 )
+                try:
+                    from services.monitor_backlog_snapshot_service import (
+                        maybe_refresh_monitor_backlog_snapshot,
+                    )
+
+                    await loop.run_in_executor(None, maybe_refresh_monitor_backlog_snapshot)
+                except Exception as e:
+                    logger.debug("health_check (standalone) backlog snapshot: %s", e)
                 try:
                     cutoff = datetime.now(timezone.utc) - timedelta(minutes=60)
                     dq = self._phase_run_times_last_60m["health_check"]

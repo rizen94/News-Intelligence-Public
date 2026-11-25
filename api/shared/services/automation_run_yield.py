@@ -46,4 +46,9 @@ def build_automation_run_yield_metadata(task_metadata: dict[str, Any] | None) ->
         out["batch"] = True
     if meta.get("status"):
         out["status"] = meta.get("status")
+    if "rows_processed" not in out and out.get("articles_enriched") is not None:
+        try:
+            out["rows_processed"] = int(out["articles_enriched"])
+        except (TypeError, ValueError):
+            pass
     return out or None
