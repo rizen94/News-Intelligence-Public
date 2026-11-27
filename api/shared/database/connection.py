@@ -213,6 +213,11 @@ class PooledConnection:
             # psycopg2 Connection.poll() is async; use a lightweight cursor query instead.
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
+            # Probe opens an implicit transaction; roll back so close() can return conn to pool.
+            try:
+                conn.rollback()
+            except Exception:
+                pass
             return True
         except Exception:
             return False
