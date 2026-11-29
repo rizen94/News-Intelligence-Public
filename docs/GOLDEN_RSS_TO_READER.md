@@ -32,7 +32,9 @@ LIMIT 5;
 
 Record `golden_article_id` in the handoff / first chat proof block.
 
-**Current golden (politics, 2026-11-11):** **`401605`** — title starts “OpenAI president Greg Brockman…”; `content` populated, `summary` empty, not in `storyline_articles`. Re-pick if this id is gone.
+**Current golden (politics spine, 2026-11-11):** **`401605`** — title starts “OpenAI president Greg Brockman…”; `content` populated, `summary` empty, not in `storyline_articles`. Re-pick if this id is gone.
+
+**Awareness / Brief golden (politics, 2026-11-29):** **`427113`** — Guardian cartoon stub; `enrichment_status = 'complete'`, short body (&lt; 500 chars), not in `storyline_articles`. Expect News **Brief** badge, reader **At a glance** (no spine SLA). Intelligence API should return `enrichment_status` and `in_storyline: false`. Methodology: `docs/PIPELINE_INGESTION_AND_PROCESS_METHODOLOGY.md` § Reader spine vs awareness.
 
 ## Stage SQL (template — `politics` / `:id`)
 
@@ -60,7 +62,7 @@ curl -sS "http://127.0.0.1:8000/api/reader/home?domain=politics&section=news&pag
   | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d.get('news',[])), d.get('news',[])[:2])"
 ```
 
-Reader rules: `api/domains/reader/services/home_feed.py` — News needs recent `material_at`, non-empty **dek**, not membership-only bumps.
+Reader rules: `api/domains/reader/services/home_feed.py` — News needs recent `material_at`, non-empty **dek**, not membership-only bumps. **Brief** rows (short RSS `complete`, no storyline) rank lower and skip spine promises; `GET /api/reader/articles/{id}/intelligence` exposes `enrichment_status` + `in_storyline` for the article reader shell.
 
 ## Root cause discipline
 
