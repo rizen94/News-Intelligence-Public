@@ -25,7 +25,8 @@ import logging
 import os
 import threading
 import time
-from typing import Optional
+from datetime import datetime, timezone
+from typing import Any, Optional
 
 from api.shared.article_processing_gates import (
     sql_context_sync_article_ready,
@@ -230,6 +231,7 @@ def _get_raw_pending_counts(*, budget_s: Optional[float] = None) -> dict[str, in
 # Two cached dicts: raw pending (for SKIP_WHEN_EMPTY) and true backlog (for priority/interval)
 _pending_cache: dict[str, int] = {}
 _pending_cache_time: float = 0
+_pending_cache_wall_utc: str | None = None
 
 
 def invalidate_backlog_metrics_cache() -> None:
@@ -301,9 +303,27 @@ def get_per_run_batch_size_for_phase(phase_name: str) -> int:
     return _per_run_batch_size(phase_name)
 
 
+def peek_pending_counts_cache() -> tuple[dict[str, int], dict[str, int], str | None]:
+    """In-process pending/backlog caches only — no DB refresh (Monitor under pool pressure)."""
+    return _pending_cache.copy(), _backlog_cache.copy(), _pending_cache_wall_utc
+
+
+def get_pending_counts_cache_meta() -> dict[str, Any]:
+    """Wall time and age of the last pending COUNT sweep (single snapshot for Monitor Pulse)."""
+    age: float | None = None
+    if _pending_cache_time > 0:
+        age = round(time.monotonic() - _pending_cache_time, 1)
+    return {
+        "as_of_utc": _pending_cache_wall_utc,
+        "age_seconds": age,
+        "phase_count": len(_pending_cache),
+    }
+
+
 def _refresh_cache(*, budget_s: Optional[float] = None) -> None:
     """Refresh both pending and backlog caches (single-flight — one COUNT sweep at a time)."""
     global _backlog_cache, _backlog_cache_time, _pending_cache, _pending_cache_time
+    global _pending_cache_wall_utc
     now = time.monotonic()
     if now - _backlog_cache_time <= BACKLOG_CACHE_TTL and _backlog_cache:
         return
@@ -316,6 +336,7 @@ def _refresh_cache(*, budget_s: Optional[float] = None) -> None:
         raw = _get_raw_pending_counts(budget_s=budget_s)
         _pending_cache = raw.copy()
         _pending_cache_time = now
+        _pending_cache_wall_utc = datetime.now(timezone.utc).isoformat()
 
         out: dict[str, int] = {}
         for task, pending in raw.items():
