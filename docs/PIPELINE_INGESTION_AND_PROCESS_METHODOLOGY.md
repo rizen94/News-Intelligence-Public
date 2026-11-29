@@ -61,6 +61,18 @@ All of the following use **`api/shared/article_processing_gates.py`** so **backl
 | **ML / sentiment / quality** (`sql_ml_ready_and_content_bounds`) | Do not run expensive passes on stub text. | `LENGTH(content) > 100` and (`enrichment_status = 'enriched'` **or** legacy `NULL` + long body ≥ 500). **Strict mode** (`STRICT_ARTICLE_ENRICHMENT_GATES_SINCE`): requires **`enriched`** for new rows. |
 | **Context sync** (`sql_context_sync_article_ready`) | Do not create `intelligence.contexts` for thin or not-yet-enriched bodies. | `LENGTH(content) > 100` and (long body **or** terminal enrichment status). Stricter under strict cutoff. |
 
+### Reader: spine work vs awareness (existing columns only)
+
+No new DB status. Use **`articles.enrichment_status`**, **`LENGTH(content)`**, **`storyline_articles`**, and optional **`quality_tier`**:
+
+| Signal (existing) | Meaning |
+|-------------------|---------|
+| `enrichment_status = 'complete'` and `LENGTH(content) < 500` | RSS inline stub — awareness (News + link; no spine SLA) |
+| `enrichment_status = 'enriched'` or long body | Spine work expected (`article_spine_work_expected()` / ML gates) |
+| Row in **`storyline_articles`** | Narrative arc — spine expected even if body was thin at ingest |
+
+Pipeline: `sql_exclude_short_rss_complete()` drops short `complete` rows from entity extraction; context SQL no longer treats short `complete` as terminal. Reader: **Brief** badge on home; article page **At a glance** when `article_spine_work_expected()` is false.
+
 ### Tier C — Automation phases (success = “processed batch or correctly no-op”)
 
 For each run, **success** means: *the phase consumed a bounded batch of eligible rows, or had zero eligible rows and exited quickly* (if in `SKIP_WHEN_EMPTY`, it was not scheduled when pending was 0).

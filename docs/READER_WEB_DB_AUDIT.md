@@ -10,7 +10,9 @@
 | `/research` | `usePagedFeed('research')` | `…section=research` | Research subject tables |
 | `/hubs` | `fetchSituations` | `GET /api/reader/situations?domain` | `intelligence.tracked_events`, `intelligence.narrative_threads`, vault hubs |
 | `/storylines/:domain/:id` | `fetchStoryline` | `GET /api/reader/storylines/{id}?domain` | `{schema}.storylines`, articles, enrichment |
-| `/{domain}/articles/:id` | `fetchArticleIntelligence` | `GET /api/reader/articles/{id}/intelligence` | `{schema}.articles` |
+| `/{domain}/articles/:id` | `getArticle` + `fetchArticleIntelligence` | `GET /api/{domain}/articles/{id}` · `GET /api/reader/articles/{id}/intelligence` | `{schema}.articles` (`enrichment_status`, `quality_tier`); `article_entities`; `storyline_articles` |
+
+**Brief / awareness articles (no new columns):** RSS sets `enrichment_status = 'complete'` when inline body is stored. Short stubs (`LENGTH(content) < 500`) are **awareness-only**: show on News with **Brief** badge, reader **At a glance** (not a failed spine). Spine work uses `article_spine_work_expected()` — see `docs/PIPELINE_INGESTION_AND_PROCESS_METHODOLOGY.md` § Reader spine vs awareness. Storyline membership overrides (arc-linked thin rows still get spine).
 
 Domain scoping: `?domain=` → `_resolve_domain_pairs()` limits which **schemas** are queried. Default when param omitted = **politics** (`useV2Domain`).
 

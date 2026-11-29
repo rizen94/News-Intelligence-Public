@@ -7005,6 +7005,7 @@ class AutomationManager:
             articles_per_domain = 20
         articles_per_domain = max(5, min(120, articles_per_domain))
 
+        from api.shared.article_processing_gates import sql_exclude_short_rss_complete
         from api.shared.article_signal_gate import (
             article_signal_enabled,
             defer_signal_light_phase_batch,
@@ -7022,6 +7023,7 @@ class AutomationManager:
             pass_clause = f" AND ({sql_article_pass_null('entity_extraction', 'a')}) "
         _ord = sql_order_created_at()
 
+        short_complete_sql = sql_exclude_short_rss_complete("a")
         conn = await self._get_db_connection()
         try:
             cursor = conn.cursor()
@@ -7044,6 +7046,7 @@ class AutomationManager:
                                 {ARTICLE_ENRICHED!r}, {ARTICLE_FAILED!r}, {ARTICLE_INACCESSIBLE!r}
                             )
                           )
+                          AND {short_complete_sql}
                           {pass_clause}
                           {sig}
                         ORDER BY a.created_at {_ord}

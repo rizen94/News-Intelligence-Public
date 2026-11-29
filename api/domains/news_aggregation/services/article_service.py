@@ -299,7 +299,8 @@ class ArticleService(DomainAwareService):
                         published_at, source_domain, category,
                         language_code, feed_id, content_hash,
                         processing_status, created_at, updated_at,
-                        summary, quality_score, sentiment_label, sentiment_score
+                        summary, quality_score, quality_tier, enrichment_status,
+                        sentiment_label, sentiment_score
                     FROM {self.schema}.articles
                     WHERE id = %s
                       AND (enrichment_status IS NULL OR enrichment_status != 'removed')

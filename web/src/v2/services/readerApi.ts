@@ -170,6 +170,8 @@ export type ReaderArticleIntelligence = {
   entities: ReaderEntityMention[];
   entity_count: number;
   context: ReaderContextSnapshot | null;
+  enrichment_status?: string | null;
+  in_storyline?: boolean;
 };
 
 export async function fetchReaderHome(

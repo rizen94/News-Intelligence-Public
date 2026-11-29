@@ -2085,7 +2085,9 @@ def collect_rss_feeds() -> dict:
                             quality_score_clamped = max(0.0, min(1.0, quality_score))
                             quality_tier_val = _quality_score_to_tier(quality_score_clamped)
                             # Complete only when full text actually arrived; failed HTTP stays pending.
-                            enrichment_status = "complete" if inline_ok else "pending"
+                            enrichment_status = (
+                                "complete" if inline_ok else "pending"
+                            )  # complete = RSS inline body-ready (see ARTICLE_RSS_COMPLETE)
                             enrichment_attempts = 1 if inline_attempted else 0
                             new_candidates.append((
                                 url, title, fetched_content, published_date, created_at_ins,
