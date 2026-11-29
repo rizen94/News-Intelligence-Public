@@ -18,6 +18,13 @@ _CONTEXT_EXCERPT_CHARS = 600
 _SNIPPET_CHARS = 160
 
 
+def _require_active_domain(domain_key: str) -> str:
+    key = (domain_key or "").strip()
+    if not validate_domain(key):
+        raise ValueError(f"Invalid or inactive domain: {domain_key}")
+    return key
+
+
 def _parse_json(raw: Any) -> Any:
     if raw is None:
         return None
@@ -35,7 +42,7 @@ def list_article_entities(
     domain_key: str, article_id: int, *, limit: int = 48
 ) -> list[dict[str, Any]]:
     """Mentions linked to one article (domain article_entities)."""
-    domain_key = validate_domain(domain_key)
+    domain_key = _require_active_domain(domain_key)
     schema = resolve_domain_schema(domain_key)
     out: list[dict[str, Any]] = []
     try:
@@ -85,7 +92,7 @@ def article_intelligence_context(
     domain_key: str, article_id: int
 ) -> dict[str, Any] | None:
     """Linked intelligence.context row for an article, if any."""
-    domain_key = validate_domain(domain_key)
+    domain_key = _require_active_domain(domain_key)
     try:
         with get_ui_db_connection_context() as conn:
             with conn.cursor() as cur:
@@ -126,7 +133,7 @@ def build_article_intelligence_surface(
     domain_key: str, article_id: int
 ) -> dict[str, Any]:
     """Bundle for GET /api/reader/articles/{id}/intelligence."""
-    domain_key = validate_domain(domain_key)
+    domain_key = _require_active_domain(domain_key)
     schema = resolve_domain_schema(domain_key)
     entities = list_article_entities(domain_key, article_id)
     ctx = article_intelligence_context(domain_key, article_id)
@@ -170,7 +177,7 @@ def aggregate_entities_for_articles(
     """Roll up canonical entities across member articles (storyline dossier fallback)."""
     if not article_ids:
         return []
-    domain_key = validate_domain(domain_key)
+    domain_key = _require_active_domain(domain_key)
     schema = resolve_domain_schema(domain_key)
     ids = [int(i) for i in article_ids if i is not None][:80]
     if not ids:
@@ -236,7 +243,7 @@ def list_contexts_for_articles(
     """Context snapshots for storyline member articles."""
     if not article_ids:
         return []
-    domain_key = validate_domain(domain_key)
+    domain_key = _require_active_domain(domain_key)
     ids = [int(i) for i in article_ids if i is not None][:60]
     if not ids:
         return []
