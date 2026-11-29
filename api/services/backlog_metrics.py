@@ -44,7 +44,7 @@ logger = logging.getLogger(__name__)
 
 def _backlog_cache_ttl_seconds() -> int:
     """Cache TTL for pending/backlog counts; override via BACKLOG_CACHE_TTL_SECONDS."""
-    raw = os.getenv("BACKLOG_CACHE_TTL_SECONDS", "90").strip()
+    raw = os.getenv("BACKLOG_CACHE_TTL_SECONDS", "120").strip()
     try:
         return max(15, int(raw))
     except ValueError:
@@ -119,6 +119,9 @@ RAW_PENDING_COUNT_KEYS = frozenset(
         # Scientific paper pathway (LLM axes + literature appraisal)
         "research_paper_profiling",
         "claim_evidence_appraisal",
+        "cross_domain_synthesis",
+        "claim_subject_gap_refresh",
+        "pattern_recognition",
     }
 )
 
@@ -200,6 +203,9 @@ def _get_raw_pending_counts(*, budget_s: Optional[float] = None) -> dict[str, in
         _put("event_coherence_review", _count_event_coherence_review_pending)
         _put("research_paper_profiling", _count_research_paper_profiling_pending)
         _put("claim_evidence_appraisal", _count_claim_evidence_appraisal_pending)
+        _put("cross_domain_synthesis", _count_cross_domain_synthesis_pending)
+        _put("claim_subject_gap_refresh", _count_claim_subject_gap_refresh_pending)
+        _put("pattern_recognition", _count_pattern_recognition_pending)
         if skipped:
             logger.warning(
                 "backlog_metrics _get_raw_pending_counts: budget %.1fs exhausted; skipped %s phase counts",
@@ -296,22 +302,44 @@ def get_per_run_batch_size_for_phase(phase_name: str) -> int:
 
 
 def _refresh_cache(*, budget_s: Optional[float] = None) -> None:
-    """Refresh both pending and backlog caches."""
+    """Refresh both pending and backlog caches (single-flight — one COUNT sweep at a time)."""
     global _backlog_cache, _backlog_cache_time, _pending_cache, _pending_cache_time
     now = time.monotonic()
     if now - _backlog_cache_time <= BACKLOG_CACHE_TTL and _backlog_cache:
         return
 
-    raw = _get_raw_pending_counts(budget_s=budget_s)
-    _pending_cache = raw.copy()
-    _pending_cache_time = now
+    with _CACHE_REFRESH_LOCK:
+        now = time.monotonic()
+        if now - _backlog_cache_time <= BACKLOG_CACHE_TTL and _backlog_cache:
+            return
 
-    out: dict[str, int] = {}
-    for task, pending in raw.items():
-        batch = _per_run_batch_size(task)
-        out[task] = max(pending - batch, 0)
-    _backlog_cache = out
-    _backlog_cache_time = now
+        raw = _get_raw_pending_counts(budget_s=budget_s)
+        _pending_cache = raw.copy()
+        _pending_cache_time = now
+
+        out: dict[str, int] = {}
+        for task, pending in raw.items():
+            batch = _per_run_batch_size(task)
+            out[task] = max(pending - batch, 0)
+        _backlog_cache = out
+        _backlog_cache_time = now
+
+
+def get_scheduler_pending_counts(*, refresh_budget_s: float = 12.0) -> dict[str, int]:
+    """Automation scheduler tick: prefer cache, cap refresh wall time, no parallel COUNT storms."""
+    return get_all_pending_counts(
+        prefer_stale=True,
+        max_stale_s=float(BACKLOG_CACHE_TTL),
+        refresh_budget_s=refresh_budget_s,
+    )
+
+
+def get_scheduler_backlog_counts(*, refresh_budget_s: float = 12.0) -> dict[str, int]:
+    return get_all_backlog_counts(
+        prefer_stale=True,
+        max_stale_s=float(BACKLOG_CACHE_TTL),
+        refresh_budget_s=refresh_budget_s,
+    )
 
 
 def get_all_backlog_counts(
@@ -389,6 +417,7 @@ def kick_backlog_cache_refresh(*, budget_s: Optional[float] = 45.0) -> None:
 
 _BACKLOG_BG_LOCK = threading.Lock()
 _BACKLOG_BG_REFRESHING = False
+_CACHE_REFRESH_LOCK = threading.Lock()
 
 
 def get_backlog_count(task_name: str) -> Optional[int]:
@@ -399,14 +428,29 @@ def get_backlog_count(task_name: str) -> Optional[int]:
     return None
 
 
+def _backlog_metrics_prefer_ui_pool() -> bool:
+    return os.environ.get("BACKLOG_METRICS_USE_UI_POOL", "true").strip().lower() not in (
+        "0",
+        "false",
+        "no",
+        "off",
+    )
+
+
 def _get_conn():
     """
     Read-only COUNT queries for backlog / Monitor.
 
-    Prefer the **worker** pool (same as automation). When that pool is saturated or times out,
-    fall back to the **UI** pool so ``processing_progress`` (which already uses the UI pool for
-    its main query block) can still show ``pending_records`` instead of silent all-zeros.
+    Default **UI pool** so pending refresh does not compete with automation worker checkouts.
+    Set ``BACKLOG_METRICS_USE_UI_POOL=false`` to restore worker-first behavior.
     """
+    if _backlog_metrics_prefer_ui_pool():
+        try:
+            from api.shared.database import get_ui_db_connection
+
+            return get_ui_db_connection()
+        except Exception:
+            pass
     try:
         from api.shared.database import get_db_connection
 
@@ -416,9 +460,7 @@ def _get_conn():
             from api.shared.database import get_ui_db_connection
 
             conn = get_ui_db_connection()
-            logger.debug(
-                "backlog_metrics: worker pool connection failed; using UI pool for pending counts"
-            )
+            logger.debug("backlog_metrics: worker pool failed; using UI pool for pending counts")
             return conn
         except Exception:
             return None
@@ -1302,6 +1344,55 @@ def _count_rag_enhancement_pending() -> int:
             pass
 
 
+def count_claims_to_facts_pending_for_burndown() -> int | None:
+    """
+    Promotable-hint backlog for daytime C2F burndown enter/exit (not the wide batch_candidate pool).
+
+    Returns None on DB error/timeout — caller should fall back to cached scheduler pending.
+    """
+    try:
+        from api.config.runtime import env_str
+        from services.claim_extraction_service import (
+            build_claims_to_facts_backlog_where_suffix,
+            get_claims_to_facts_min_confidence,
+        )
+
+        if env_str("CLAIMS_TO_FACTS_DAYTIME_BURNDOWN_USE_PROMOTABLE_HINT", "true").lower() in (
+            "0",
+            "false",
+            "no",
+            "off",
+        ):
+            return None
+        min_conf = float(get_claims_to_facts_min_confidence())
+        suffix = build_claims_to_facts_backlog_where_suffix(promotable_hint=True)
+    except Exception:
+        return None
+    conn = _get_conn()
+    if not conn:
+        return None
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SET LOCAL statement_timeout = '20s'")
+            cur.execute(
+                """
+                SELECT COUNT(*) FROM intelligence.extracted_claims ec
+                WHERE ec.confidence >= %s
+                """
+                + suffix,
+                (min_conf,),
+            )
+            return int(cur.fetchone()[0] or 0)
+    except Exception as e:
+        logger.debug("burndown claims_to_facts promotable_hint count: %s", e)
+        return None
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
 def _count_claims_to_facts_pending() -> int:
     """Unpromoted high-confidence claims for Monitor (see ``build_claims_to_facts_backlog_where_suffix``).
 
@@ -1728,6 +1819,57 @@ def _count_event_coherence_review_pending() -> int:
             pass
 
 
+def _count_cross_domain_synthesis_pending() -> int:
+    """Interval-only phase — no pipeline pending counter; skip empty scheduler ticks."""
+    return 0
+
+
+def _count_claim_subject_gap_refresh_pending() -> int:
+    """Catalog refresh due when any open gap row is older than 6h (cheap EXISTS)."""
+    conn = _get_conn()
+    if not conn:
+        return 0
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SET LOCAL statement_timeout = '2s'")
+            cur.execute(
+                """
+                SELECT 1
+                FROM intelligence.claim_subject_gap_catalog
+                WHERE status = 'open' AND unpromoted_claim_count > 0
+                LIMIT 1
+                """
+            )
+            if cur.fetchone():
+                return 1
+            cur.execute(
+                """
+                SELECT 1
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM intelligence.claim_subject_gap_catalog LIMIT 1
+                )
+                OR (
+                    SELECT MAX(last_refreshed_at)
+                    FROM intelligence.claim_subject_gap_catalog
+                ) < NOW() - INTERVAL '6 hours'
+                """
+            )
+            return 1 if cur.fetchone() else 0
+    except Exception as e:
+        logger.debug("backlog claim_subject_gap_refresh count: %s", e)
+        return 0
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def _count_pattern_recognition_pending() -> int:
+    """Interval-only until a row backlog exists."""
+    return 0
+
+
 def _count_research_paper_profiling_pending() -> int:
     """Profiles awaiting LLM axes (pending/failed extraction_status)."""
     conn = _get_conn()
@@ -1811,6 +1953,9 @@ SKIP_WHEN_EMPTY = frozenset({
     "event_coherence_review",
     "research_paper_profiling",
     "claim_evidence_appraisal",
+    "cross_domain_synthesis",
+    "claim_subject_gap_refresh",
+    "pattern_recognition",
 })
 
 _missing_skip_pending = SKIP_WHEN_EMPTY - RAW_PENDING_COUNT_KEYS

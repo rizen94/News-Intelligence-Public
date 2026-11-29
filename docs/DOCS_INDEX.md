@@ -77,6 +77,7 @@ Use this index for **current** documentation. See **[../PROJECT_STATUS.md](../PR
 | [SECURITY_OPERATIONS.md](SECURITY_OPERATIONS.md) | Exposure, secrets, SSH. |
 | [PUBLIC_DEPLOYMENT.md](PUBLIC_DEPLOYMENT.md) | Public HTTPS read-only demo. |
 | [WIDOW_DB_ADJACENT_CRON.md](WIDOW_DB_ADJACENT_CRON.md) | Widow DB-adjacent cron. |
+| [LAKEHOUSE_CPU_WORKER.md](LAKEHOUSE_CPU_WORKER.md) | Lakehouse CPU catch-up (enrich, dedupe, db-adjacent). |
 | [WIDOW_PUBLIC_STACK.md](WIDOW_PUBLIC_STACK.md) | Widow public stack notes. |
 | [MONITORING_SSH_SETUP.md](MONITORING_SSH_SETUP.md) | SSH keys for monitoring. |
 | [NAS_LEGACY_AND_STORAGE.md](NAS_LEGACY_AND_STORAGE.md) | NAS rollback and storage. |

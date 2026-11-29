@@ -34,7 +34,7 @@ function withNavHref(it: { domain: string; storyline_id: number; href?: string }
   };
 }
 
-export function usePagedFeed(section: FeedSection, pageSize = 12) {
+export function usePagedFeed(section: FeedSection, pageSize = 12, options?: { domain?: string }) {
   const domain = useV2Domain();
   const [params] = useSearchParams();
   const page = pageFromSearch(params);
@@ -51,7 +51,10 @@ export function usePagedFeed(section: FeedSection, pageSize = 12) {
     // Drop stale rows immediately so ?page=2 never paints page-1 headlines.
     setItems([]);
     setPagination(null);
-    fetchReaderHome(domain, { page, pageSize, section })
+    
+    // Use domain from options if provided, otherwise use the default domain
+    const effectiveDomain = options?.domain ?? domain;
+    fetchReaderHome(effectiveDomain, { page, pageSize, section })
       .then(res => {
         if (cancelled) return;
         const key = SECTION_KEY[section];
@@ -82,7 +85,7 @@ export function usePagedFeed(section: FeedSection, pageSize = 12) {
     return () => {
       cancelled = true;
     };
-  }, [domain, page, pageSize, section]);
+  }, [domain, options?.domain, page, pageSize, section]);
 
   return { domain, page, items, pagination, error, pending, windowHours };
 }

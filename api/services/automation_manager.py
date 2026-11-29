@@ -109,6 +109,8 @@ from services.automation import (  # noqa: F401
     PHASE_ESTIMATED_DURATION_SECONDS,
     STEP_TIME_BUDGETS,
     SEVERE_BACKLOG_PEER_PHASES,
+    CLAIMS_TO_FACTS_SCHEDULE_INTERVAL_SEC,
+    CONTEXT_SYNC_BATCH_LIMIT,
     WATCHDOG_SECONDS,
     WORKLOAD_MIN_COOLDOWN,
     _AUTOMATION_DISABLE_DYNAMIC_TASK_SCALING,
@@ -634,6 +636,7 @@ DEFAULT_AUTOMATION_PER_PHASE_CONCURRENT_CAP_PHASES = frozenset(
         "narrative_thread_build",
         "storyline_automation",
         "content_enrichment",
+        "entity_profile_sync",
         "proactive_detection",
         "fact_verification",
         "cross_domain_synthesis",
@@ -663,6 +666,11 @@ def _per_phase_concurrent_cap_phase_names() -> frozenset[str]:
 # claim_extraction otherwise hogged both concurrent slots under workload-driven scheduling.
 _DEFAULT_PER_PHASE_CONCURRENT_CAP_OVERRIDES: dict[str, int] = {
     "claim_extraction": 1,
+    "claims_to_facts": 2,
+    "context_sync": 1,
+    "entity_profile_sync": 1,
+    "event_deduplication": 1,
+    "content_refinement_queue": 1,
 }
 
 
@@ -1039,7 +1047,7 @@ class AutomationManager:
             },
             # PHASE 1c: Entity profile sync (entity_canonical -> entity_profiles, old_entity_to_new)
             "entity_profile_sync": {
-                "interval": 21600,  # 6 hours
+                "interval": 300,  # 5 min idle fallback; workload-driven + continuous requeue when pending
                 "last_run": None,
                 "enabled": True,
                 "priority": TaskPriority.NORMAL,
@@ -1069,7 +1077,7 @@ class AutomationManager:
             },
             # PHASE 2a.1: Promote high-confidence claims to versioned_facts (activates story state chain)
             "claims_to_facts": {
-                "interval": 3600,  # 1 hour - after claim_extraction has run
+                "interval": CLAIMS_TO_FACTS_SCHEDULE_INTERVAL_SEC,  # idle fallback; workload cooldown when pending > 0
                 "last_run": None,
                 "enabled": True,
                 "priority": TaskPriority.NORMAL,
@@ -1571,7 +1579,7 @@ class AutomationManager:
             },
             # MONITORING: Health Check
             "health_check": {
-                "interval": 120,  # 2 minutes - Relaxed from 1 min
+                "interval": 300,  # 5 minutes — health pool only; reduce worker tick noise
                 "last_run": None,
                 "enabled": True,
                 "priority": TaskPriority.CRITICAL,
@@ -2164,10 +2172,21 @@ class AutomationManager:
                 actions.append(f"skip_no_schedule:{phase}")
                 continue
             schedule = self.schedules[phase]
+            pri = schedule.get("priority", TaskPriority.NORMAL)
+            if phase == "claims_to_facts":
+                try:
+                    from api.shared.pipeline_admission import (
+                        claims_to_facts_daytime_burndown_active,
+                    )
+
+                    if claims_to_facts_daytime_burndown_active(pending):
+                        pri = TaskPriority.CRITICAL
+                except Exception:
+                    pass
             task = Task(
                 id=f"{phase}_{plan_generation}_{int(datetime.now(timezone.utc).timestamp())}",
                 name=phase,
-                priority=schedule.get("priority", TaskPriority.NORMAL),
+                priority=pri,
                 status=TaskStatus.PENDING,
                 created_at=datetime.now(timezone.utc),
                 max_retries=_phase_max_retries(phase),
@@ -2832,16 +2851,18 @@ class AutomationManager:
                 current_time = datetime.now(timezone.utc)
                 backlog_counts: dict[str, int] = {}
                 self._pending_counts: dict[str, int] = {}
-                if get_all_backlog_counts:
-                    try:
-                        backlog_counts = get_all_backlog_counts()
-                    except Exception as e:
-                        logger.debug("Backlog counts unavailable: %s", e)
-                if get_all_pending_counts:
-                    try:
-                        self._pending_counts = get_all_pending_counts()
-                    except Exception as e:
-                        logger.debug("Pending counts unavailable: %s", e)
+                try:
+                    from services.backlog_metrics import (
+                        get_scheduler_backlog_counts,
+                        get_scheduler_pending_counts,
+                    )
+
+                    backlog_counts = get_scheduler_backlog_counts()
+                    self._pending_counts = get_scheduler_pending_counts()
+                except Exception as e:
+                    logger.debug("Scheduler backlog/pending counts: %s", e)
+                    backlog_counts = {}
+                    self._pending_counts = {}
                 self._resource_headroom = self._resource_headroom_snapshot()
                 self._last_backlog_counts = dict(backlog_counts or {})
 
@@ -3052,6 +3073,19 @@ class AutomationManager:
                     work_score = max(backlog, pending_raw)
                     resource_class = self._phase_resource_class(task_name)
                     lane, _ = self._resolve_effective_lane(task_name, resource_class)
+                    try:
+                        from api.shared.pipeline_admission import (
+                            claims_to_facts_daytime_burndown_active,
+                        )
+
+                        _pc = dict(getattr(self, "_pending_counts", None) or {})
+                        if claims_to_facts_daytime_burndown_active(_pc):
+                            if task_name == "claims_to_facts":
+                                p = TaskPriority.CRITICAL.value
+                            elif task_name in ("claim_extraction", "spine_sql_tail"):
+                                p = max(TaskPriority.HIGH.value, p - 1)
+                    except Exception:
+                        pass
                     if work_score > BACKLOG_HIGH_THRESHOLD:
                         # Boost priority by one level when this task has a lot of work (prioritize work that needs doing)
                         p = max(TaskPriority.CRITICAL.value, p - 1)
@@ -3081,10 +3115,26 @@ class AutomationManager:
                         if _iv <= 0 or _age >= _iv:
                             p = TaskPriority.CRITICAL.value
                     # Yield claim_extraction when spine peers or research LLM backlog need CPU
-                    if task_name == "claim_extraction" and _claim_should_yield_for_peers(
-                        backlog_counts,
-                        getattr(self, "_pending_counts", None),
-                        exclude="claim_extraction",
+                    _defer_claim_yield = False
+                    try:
+                        from api.shared.pipeline_admission import (
+                            claims_to_facts_daytime_burndown_active,
+                        )
+
+                        if claims_to_facts_daytime_burndown_active(
+                            dict(getattr(self, "_pending_counts", None) or {})
+                        ):
+                            _defer_claim_yield = True
+                    except Exception:
+                        pass
+                    if (
+                        not _defer_claim_yield
+                        and task_name == "claim_extraction"
+                        and _claim_should_yield_for_peers(
+                            backlog_counts,
+                            getattr(self, "_pending_counts", None),
+                            exclude="claim_extraction",
+                        )
                     ):
                         p = TaskPriority.LOW.value
                     # Prefer queueing tasks that fit current free resources.
@@ -4232,6 +4282,8 @@ class AutomationManager:
         """
         if task.name == "nightly_enrichment_context":
             return "phase:nightly_enrichment_context"
+        if task.name == "claims_to_facts":
+            return "phase:claims_to_facts"
         return task.id
 
     def _activity_message(self, task: Task) -> str:
@@ -4768,9 +4820,10 @@ class AutomationManager:
         created_total = 0
         for domain_key in get_pipeline_active_domain_keys():
             try:
-                # Production: 100 contexts/batch, ~5-10s per batch, prevents backlog
+                sync_lim = CONTEXT_SYNC_BATCH_LIMIT
                 total = await asyncio.get_event_loop().run_in_executor(
-                    None, lambda d=domain_key: sync_domain_articles_to_contexts(d, limit=100)
+                    None,
+                    lambda d=domain_key, lim=sync_lim: sync_domain_articles_to_contexts(d, limit=lim),
                 )
                 created_total += int(total or 0)
                 if total > 0:
@@ -4876,6 +4929,7 @@ class AutomationManager:
     async def _execute_claims_to_facts(self, task: Task):
         """Promote high-confidence extracted_claims to versioned_facts (activates story state chain)."""
         from services.claim_extraction_service import (
+            _claims_to_facts_automation_task_timeout_seconds,
             claims_to_facts_drain_enabled,
             drain_claims_to_facts_for_automation_task,
             promote_claims_to_versioned_facts,
@@ -4891,9 +4945,21 @@ class AutomationManager:
             # Nightly sequential: one promote per run — outer NIGHTLY_SEQUENTIAL_PHASE_LOOP_CAPS repeats.
             if claims_to_facts_drain_enabled() and not is_nightly_seq:
                 task.metadata["skip_automation_run_history"] = True
-                total, batches = await drain_claims_to_facts_for_automation_task(
-                    per_batch_limit=per_batch,
-                )
+                task_cap = _claims_to_facts_automation_task_timeout_seconds()
+                try:
+                    total, batches = await asyncio.wait_for(
+                        drain_claims_to_facts_for_automation_task(
+                            per_batch_limit=per_batch,
+                        ),
+                        timeout=task_cap,
+                    )
+                except asyncio.TimeoutError:
+                    logger.error(
+                        "claims_to_facts automation task hard timeout after %.0fs",
+                        task_cap,
+                    )
+                    task.metadata["claims_to_facts_task_timeout"] = True
+                    total, batches = 0, 0
                 if total > 0:
                     logger.info(
                         "Claims to facts: %s rows promoted (%s batch(es) in one task)",
@@ -7916,11 +7982,12 @@ class AutomationManager:
             return None
         required = self._watchdog_required_phases()
         pending_counts: dict[str, int] = {}
-        if get_all_pending_counts:
-            try:
-                pending_counts = get_all_pending_counts()
-            except Exception as e:
-                logger.debug("Watchdog get_all_pending_counts: %s", e)
+        try:
+            from services.backlog_metrics import get_scheduler_pending_counts
+
+            pending_counts = get_scheduler_pending_counts()
+        except Exception as e:
+            logger.debug("Watchdog pending counts: %s", e)
         requested: list[str] = []
         for phase_name in required:
             schedule = self.schedules.get(phase_name)
@@ -8400,16 +8467,16 @@ class AutomationManager:
             }
         except Exception:
             out["runs_last_60m_by_lane"] = {}
-        if get_all_backlog_counts:
-            try:
-                out["backlog_counts"] = get_all_backlog_counts()
-            except Exception:
-                pass
-        if get_all_pending_counts:
-            try:
-                out["pending_counts"] = get_all_pending_counts()
-            except Exception:
-                pass
+        try:
+            from services.backlog_metrics import (
+                get_scheduler_backlog_counts,
+                get_scheduler_pending_counts,
+            )
+
+            out["backlog_counts"] = get_scheduler_backlog_counts()
+            out["pending_counts"] = get_scheduler_pending_counts()
+        except Exception:
+            pass
         try:
             from services.document_pipeline_metrics import get_document_pipeline_metrics
 

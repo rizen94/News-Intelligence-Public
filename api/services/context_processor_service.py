@@ -225,6 +225,64 @@ def sync_context_from_article_after_content_change(domain_key: str, article_id: 
     return ensure_context_for_article(domain_key, article_id)
 
 
+def _link_context_to_article_entities_on_cursor(
+    cur,
+    context_id: int,
+    domain_key: str,
+    article_id: int,
+) -> int:
+    """Link mentions using an open cursor (no extra connection). Returns rows upserted."""
+    schema_name = _schema_for_domain(domain_key)
+    cur.execute(
+        f"""
+        SELECT ae.canonical_entity_id, ae.confidence, ae.source_text_snippet
+        FROM {schema_name}.article_entities ae
+        WHERE ae.article_id = %s AND ae.canonical_entity_id IS NOT NULL
+        """,
+        (article_id,),
+    )
+    rows = cur.fetchall()
+    if not rows:
+        return 0
+    old_entity_ids = [int(r[0]) for r in rows if r[0] is not None]
+    if not old_entity_ids:
+        return 0
+    cur.execute(
+        """
+        SELECT old_entity_id, entity_profile_id
+        FROM intelligence.old_entity_to_new
+        WHERE domain_key = %s AND old_entity_id = ANY(%s)
+        """,
+        (domain_key, old_entity_ids),
+    )
+    profile_by_old = {int(r[0]): int(r[1]) for r in cur.fetchall() if r[0] is not None and r[1] is not None}
+    linked = 0
+    for old_entity_id, confidence, snippet in rows:
+        entity_profile_id = profile_by_old.get(int(old_entity_id))
+        if not entity_profile_id:
+            continue
+        conf = float(confidence) if confidence is not None else 0.8
+        snippet_str = (snippet or "")[:1000]
+        try:
+            cur.execute(
+                """
+                INSERT INTO intelligence.context_entity_mentions
+                (context_id, entity_profile_id, confidence, source_snippet)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (context_id, entity_profile_id) DO UPDATE SET
+                    confidence = EXCLUDED.confidence,
+                    source_snippet = COALESCE(EXCLUDED.source_snippet, context_entity_mentions.source_snippet)
+                """,
+                (context_id, entity_profile_id, conf, snippet_str or None),
+            )
+            linked += 1
+        except Exception as e:
+            if "does not exist" in str(e).lower():
+                break
+            logger.debug("Context entity mention skip: %s", e)
+    return linked
+
+
 def link_context_to_article_entities(context_id: int, domain_key: str, article_id: int) -> int:
     """
     Link a context to entity_profiles using article_entities (canonical_entity_id) and old_entity_to_new.
@@ -235,60 +293,18 @@ def link_context_to_article_entities(context_id: int, domain_key: str, article_i
     conn = get_db_connection()
     if not conn:
         return 0
-
-    schema_name = _schema_for_domain(domain_key)
     linked = 0
     try:
         with conn.cursor() as cur:
-            # article_entities with canonical_entity_id for this article
-            cur.execute(
-                f"""
-                SELECT ae.canonical_entity_id, ae.confidence, ae.source_text_snippet
-                FROM {schema_name}.article_entities ae
-                WHERE ae.article_id = %s AND ae.canonical_entity_id IS NOT NULL
-                """,
-                (article_id,),
+            linked = _link_context_to_article_entities_on_cursor(
+                cur, context_id, domain_key, article_id
             )
-            rows = cur.fetchall()
-            for old_entity_id, confidence, snippet in rows:
-                cur.execute(
-                    """
-                    SELECT entity_profile_id FROM intelligence.old_entity_to_new
-                    WHERE domain_key = %s AND old_entity_id = %s
-                    """,
-                    (domain_key, old_entity_id),
-                )
-                profile_row = cur.fetchone()
-                if not profile_row:
-                    continue
-                entity_profile_id = profile_row[0]
-                conf = float(confidence) if confidence is not None else 0.8
-                snippet_str = (snippet or "")[:1000]
-                try:
-                    cur.execute(
-                        """
-                        INSERT INTO intelligence.context_entity_mentions
-                        (context_id, entity_profile_id, confidence, source_snippet)
-                        VALUES (%s, %s, %s, %s)
-                        ON CONFLICT (context_id, entity_profile_id) DO UPDATE SET
-                            confidence = EXCLUDED.confidence,
-                            source_snippet = COALESCE(EXCLUDED.source_snippet, context_entity_mentions.source_snippet)
-                        """,
-                        (context_id, entity_profile_id, conf, snippet_str or None),
-                    )
-                    linked += 1
-                except Exception as e:
-                    if "does not exist" in str(e).lower():
-                        break  # table 145 not applied
-                    logger.debug(f"Context entity mention skip: {e}")
             conn.commit()
         conn.close()
         return linked
     except Exception as e:
-        if "does not exist" in str(e).lower():
-            pass
-        else:
-            logger.debug(f"link_context_to_article_entities: {e}")
+        if "does not exist" not in str(e).lower():
+            logger.debug("link_context_to_article_entities: %s", e)
         try:
             conn.rollback()
         except Exception:
@@ -378,7 +394,9 @@ def sync_domain_articles_to_contexts(domain_key: str, limit: int = 100) -> int:
                     )
                     cur.execute("RELEASE SAVEPOINT context_sync_article")
                     created += 1
-                    link_context_to_article_entities(context_id, domain_key, article_id)
+                    _link_context_to_article_entities_on_cursor(
+                        cur, context_id, domain_key, article_id
+                    )
                 except Exception as e:
                     try:
                         cur.execute("ROLLBACK TO SAVEPOINT context_sync_article")

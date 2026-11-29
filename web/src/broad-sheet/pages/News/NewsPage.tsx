@@ -2,9 +2,13 @@ import React from 'react';
 import { StoryUnit } from '../../components/StoryUnit';
 import { PaginationBar } from '../../components/PaginationBar';
 import { usePagedFeed } from '../../hooks/usePagedFeed';
+import { useSearchParams } from 'react-router-dom';
 
 export default function NewsPage() {
-  const { items, pagination, error, pending, windowHours } = usePagedFeed('news', 12);
+  const [params] = useSearchParams();
+  const domain = params.get('domain') || null;
+  
+  const { items, pagination, error, pending, windowHours } = usePagedFeed('news', 12, { domain });
 
   return (
     <div>

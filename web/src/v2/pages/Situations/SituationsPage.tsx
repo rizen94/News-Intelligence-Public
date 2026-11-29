@@ -1,28 +1,67 @@
 /**
- * Situations index — vault cluster hubs (living situation pages).
+ * Situations index — tracked arcs, narrative threads, optional vault cluster hubs.
  */
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useV2Domain, withDomainQuery } from '../../hooks/useV2Domain';
-import { fetchVaultHubs } from '../../services/readerApi';
-import { stripReaderMdMarkers } from '../../../utils/sanitizeSnippet';
+import {
+  fetchSituations,
+  type SituationCard,
+} from '../../services/readerApi';
 
-type HubRow = {
-  id: number;
-  domain_key?: string;
-  title?: string;
-  cluster_key?: string;
-  href?: string;
-  current_brief?: string | null;
-  updated_at?: string | null;
-  member_storyline_ids?: number[];
-  active_member_count?: number;
-  tags?: string[];
-};
+function SituationUnit({
+  card,
+  kicker,
+  domain,
+  metaExtra,
+  index,
+}: {
+  card: SituationCard;
+  kicker: string;
+  domain: string;
+  metaExtra?: string;
+  index: number;
+}) {
+  const href = card.href ? withDomainQuery(card.href, domain) : null;
+  const tier =
+    index === 0
+      ? 'v2-story-unit--hero'
+      : index < 3
+        ? 'v2-story-unit--lead'
+        : 'v2-story-unit--secondary';
+  const title = card.title || `#${card.id}`;
+
+  return (
+    <article key={`${card.surface_kind}-${card.id}`} className={`v2-story-unit ${tier}`}>
+      <div className='v2-story-kicker'>{kicker}</div>
+      <h2 className='v2-story-headline'>
+        {href ? <Link to={href}>{title}</Link> : <span>{title}</span>}
+      </h2>
+      {card.dek ? <p className='v2-story-dek'>{card.dek}</p> : null}
+      <div className='v2-story-meta'>
+        {metaExtra ? <span>{metaExtra}</span> : null}
+        {card.updated_at ? (
+          <>
+            {metaExtra ? (
+              <span className='v2-meta-sep' aria-hidden='true'>
+                ·
+              </span>
+            ) : null}
+            <span>Updated {String(card.updated_at).slice(0, 10)}</span>
+          </>
+        ) : card.created_at ? (
+          <span>Added {String(card.created_at).slice(0, 10)}</span>
+        ) : null}
+      </div>
+    </article>
+  );
+}
 
 export default function SituationsPage() {
   const domain = useV2Domain();
-  const [hubs, setHubs] = useState<HubRow[]>([]);
+  const [tracked, setTracked] = useState<SituationCard[]>([]);
+  const [narratives, setNarratives] = useState<SituationCard[]>([]);
+  const [hubs, setHubs] = useState<SituationCard[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(true);
 
@@ -30,10 +69,12 @@ export default function SituationsPage() {
     let cancelled = false;
     setPending(true);
     setError(null);
-    fetchVaultHubs(domain)
+    fetchSituations(domain)
       .then(res => {
         if (cancelled) return;
-        setHubs((res.hubs || []) as HubRow[]);
+        setTracked(res.tracked_events || []);
+        setNarratives(res.narratives || []);
+        setHubs(res.vault_hubs || []);
       })
       .catch(err => {
         if (!cancelled) setError(err?.message || 'Failed to load situations');
@@ -45,6 +86,13 @@ export default function SituationsPage() {
       cancelled = true;
     };
   }, [domain]);
+
+  const empty =
+    !pending &&
+    !error &&
+    tracked.length === 0 &&
+    narratives.length === 0 &&
+    hubs.length === 0;
 
   return (
     <div>
@@ -58,65 +106,89 @@ export default function SituationsPage() {
       >
         Living situations
       </h1>
-      <p style={{ color: 'var(--v2-ink-muted)', maxWidth: '36rem' }}>
-        Cluster hubs that index related episodes by shared entities, tags, and
-        events — open a situation for the current brief and member arcs.
+      <p style={{ color: 'var(--v2-ink-muted)', maxWidth: '40rem' }}>
+        Tracked events and narrative threads for ongoing arcs
+        {domain ? ` in ${domain}` : ''}. Cluster hubs appear when vault
+        indexing has live member episodes.
       </p>
       <div className='v2-hero-rule' />
 
       {error ? <p className='v2-empty'>{error}</p> : null}
-      {pending && !hubs.length ? <p className='v2-empty'>Loading…</p> : null}
-      {!pending && !error && hubs.length === 0 ? (
+      {pending ? <p className='v2-empty'>Loading…</p> : null}
+      {empty ? (
         <p className='v2-empty'>
-          No situations indexed yet
-          {domain ? ` for ${domain}` : ''}. They appear here once vault cluster
-          hubs are seeded.
+          No tracked events or narratives yet
+          {domain ? ` for ${domain}` : ''}.
         </p>
       ) : null}
 
-      <div className='v2-cascade'>
-        {hubs.map((h, i) => {
-          const members =
-            h.active_member_count ?? (h.member_storyline_ids || []).length;
-          const href = withDomainQuery(
-            h.href || `/hubs/${h.cluster_key || h.id}`,
-            h.domain_key || domain
-          );
-          const brief = stripReaderMdMarkers(h.current_brief || '').slice(0, 280);
-          return (
-            <article
-              key={h.id}
-              className={`v2-story-unit ${
-                i === 0 ? 'v2-story-unit--hero' : i < 3 ? 'v2-story-unit--lead' : 'v2-story-unit--secondary'
-              }`}
-            >
-              <div className='v2-story-kicker'>
-                Situation
-                {h.domain_key ? ` · ${h.domain_key.toUpperCase()}` : ''}
-              </div>
-              <h2 className='v2-story-headline'>
-                <Link to={href}>{h.title || h.cluster_key || `Hub ${h.id}`}</Link>
-              </h2>
-              {brief ? <p className='v2-story-dek'>{brief}</p> : null}
-              <div className='v2-story-meta'>
-                <span>{members} member episodes</span>
-                {h.updated_at ? (
-                  <>
-                    <span className='v2-meta-sep' aria-hidden='true'>
-                      ·
-                    </span>
-                    <span>Updated {String(h.updated_at).slice(0, 10)}</span>
-                  </>
-                ) : null}
-                <span className='v2-meta-sep' aria-hidden='true'>
-                  ·
-                </span>
-                <span className='v2-badge'>situation</span>
-              </div>
-            </article>
-          );
-        })}
-      </div>
+      {tracked.length > 0 ? (
+        <>
+          <h2 className='v2-section-label' style={{ marginTop: '1.5rem' }}>
+            Tracked events
+          </h2>
+          <div className='v2-cascade'>
+            {tracked.map((c, i) => (
+              <SituationUnit
+                key={`te-${c.id}`}
+                card={c}
+                kicker={`Tracked · ${c.event_type || 'event'}${c.arc_state ? ` · ${c.arc_state}` : ''}`}
+                domain={domain}
+                metaExtra={c.arc_state ? `Arc: ${c.arc_state}` : undefined}
+                index={i}
+              />
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      {narratives.length > 0 ? (
+        <>
+          <h2 className='v2-section-label' style={{ marginTop: '1.5rem' }}>
+            Narratives
+          </h2>
+          <div className='v2-cascade'>
+            {narratives.map((c, i) => (
+              <SituationUnit
+                key={`nt-${c.id}`}
+                card={c}
+                kicker='Narrative thread'
+                domain={domain}
+                metaExtra={
+                  c.article_count != null
+                    ? `${c.article_count} articles in episode`
+                    : undefined
+                }
+                index={i}
+              />
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      {hubs.length > 0 ? (
+        <>
+          <h2 className='v2-section-label' style={{ marginTop: '1.5rem' }}>
+            Cluster hubs
+          </h2>
+          <div className='v2-cascade'>
+            {hubs.map((c, i) => (
+              <SituationUnit
+                key={`hub-${c.id}`}
+                card={c}
+                kicker='Vault situation'
+                domain={domain}
+                metaExtra={
+                  c.active_member_count != null
+                    ? `${c.active_member_count} member episodes`
+                    : undefined
+                }
+                index={i}
+              />
+            ))}
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

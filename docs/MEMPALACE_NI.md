@@ -22,6 +22,10 @@ MCP tools: **`mempalace_*` only** (see `.cursor/rules/mempalace-mcp-tools.mdc`).
 
 Cold-storage checklist status: [`../PROJECT_STATUS.md`](../PROJECT_STATUS.md) (item 2 kept open with evidence).
 
+## Consolidation (2026-11-27)
+
+Legacy agent wings removed (`wing_news_intelligence`, `wing_news_intel_fixer`, `wing_ni-planner`). Details: [`MEMPALACE_CONSOLIDATION_2026-11-27.md`](MEMPALACE_CONSOLIDATION_2026-11-27.md). Wing-filter search on `News Intelligence` remains broken.
+
 ## Hygiene expectations
 
 1. Before claiming a fact about NI host/path/intent: `mempalace_search` (try without wing if filter fails) + `mempalace_kg_query` for `News Intelligence`.

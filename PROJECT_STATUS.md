@@ -73,7 +73,7 @@ See [docs/WIDOW_BOOT_RESILIENCE.md](docs/WIDOW_BOOT_RESILIENCE.md). Editorial le
 Complete before removing the PopOS local copy:
 
 1. [ ] Obsidian vault notes updated ([`/mnt/obsidian-vault`](../News%20Intelligence.COLD_STORAGE.md))
-2. [ ] MemPalace drawers updated and searchable — **partial (2026-10-08 audit)**; see below / [`docs/MEMPALACE_NI.md`](docs/MEMPALACE_NI.md)
+2. [ ] MemPalace drawers updated and searchable — **partial (2026-11-28)**; legacy agent wings removed 2026-11-27; wing-filter search still broken — [`docs/MEMPALACE_NI.md`](docs/MEMPALACE_NI.md), [`docs/MEMPALACE_CONSOLIDATION_2026-11-27.md`](docs/MEMPALACE_CONSOLIDATION_2026-11-27.md)
 3. [ ] Homelab docs reference Widow (not local NI path)
 4. [ ] Final doc rsync to Widow complete
 5. [ ] `rsync` PopOS folder to `/mnt/nas/News-Intelligence-Archive-2026-06-03`
@@ -92,6 +92,20 @@ Complete before removing the PopOS local copy:
 | Wing hygiene | Split: `News Intelligence` (~90) vs `news_intelligence` (~5203 mined) vs stray `NewsIntelligence` / `News_Intelligence` (1 each) — agents must search carefully |
 
 **Keep item 2 open** until wing-filtered search on `News Intelligence` works (or drawers are consolidated onto one canonical wing name used by `mempalace_brief_memory` / MCP).
+
+### MemPalace consolidation (2026-11-27)
+
+| Check | Result |
+|-------|--------|
+| Legacy wings removed | Yes — `wing_news_intelligence`, `wing_news_intel_fixer`, `wing_ni-planner` absent from taxonomy |
+| Runtime wing | `News Intelligence` ~99 drawers preserved |
+| Mined wing | `news_intelligence` ~5,226 drawers preserved |
+| Wing-filtered MCP search | Still fails (`Error finding id`) |
+| NI vault note quality script | **Blocked** while Widow offline — run `api/scripts/vault_quality_cleanup.py` on Widow when host is up |
+
+### Incident (2026-11-28)
+
+Widow `192.168.93.101` unreachable from LAN (no ping; public NI URL returns **502**). Nightly automation and API cannot run until the host is powered on / network restored. Vault handoff: Obsidian `00_Inbox/handoffs/2026-11-28-widow-down-nightly-failure.md`.
 
 ## Related docs
 

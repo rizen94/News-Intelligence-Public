@@ -392,12 +392,18 @@ def _safe_get_automation_status(automation: Any | None, timeout: float = 2.0) ->
     return {}
 
 
-def _synthesize_current_activities_from_automation(automation: Any | None) -> list[dict[str, Any]]:
+def _synthesize_current_activities_from_automation(
+    automation: Any | None,
+    *,
+    status_snapshot: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     """
     When the in-memory activity feed is empty (multi-worker mismatch, missed add_current, etc.),
     derive rows from live AutomationManager counters.
     """
-    st = _safe_get_automation_status(automation, timeout=2.0)
+    st = status_snapshot
+    if st is None:
+        st = _safe_get_automation_status(automation, timeout=2.0)
     if not st:
         return []
     active = st.get("active_tasks_by_phase") or {}
@@ -429,6 +435,7 @@ def _merge_current_activities_with_run_counts(
     current: list[dict[str, Any]],
     *,
     automation: Any | None = None,
+    status_snapshot: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """
     One row per automation phase (task_name), with running_instances from AutomationManager
@@ -436,7 +443,9 @@ def _merge_current_activities_with_run_counts(
     """
     active_by_phase: dict[str, int] = {}
     try:
-        st = _safe_get_automation_status(automation, timeout=2.0)
+        st = status_snapshot
+        if st is None:
+            st = _safe_get_automation_status(automation, timeout=2.0)
         active_by_phase = dict(st.get("active_tasks_by_phase") or {})
     except Exception:
         pass
@@ -615,9 +624,35 @@ def _enrich_current_activities_with_run_estimates(
 
 MONITOR_OVERVIEW_AUTOMATION_HISTORY_TIMEOUT = 2.0
 
+_overview_dedup_cache: dict[str, Any] | None = None
+_overview_dedup_cache_at: float = 0.0
 
-def _get_processing_history_for_monitor() -> dict[str, Any] | None:
-    st = _safe_get_automation_status(None, timeout=MONITOR_OVERVIEW_AUTOMATION_HISTORY_TIMEOUT)
+
+def _monitoring_overview_timeout_seconds() -> float:
+    try:
+        from api.config.runtime import env_float
+
+        return env_float("MONITORING_OVERVIEW_TIMEOUT_SECONDS", 12.0)
+    except Exception:
+        return 12.0
+
+
+def _monitoring_overview_dedup_ttl_seconds() -> float:
+    try:
+        from api.config.runtime import env_float
+
+        return env_float("MONITORING_OVERVIEW_DEDUP_TTL_SECONDS", 45.0)
+    except Exception:
+        return 45.0
+
+
+def _get_processing_history_for_monitor(
+    *,
+    status_snapshot: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    st = status_snapshot
+    if st is None:
+        st = _safe_get_automation_status(None, timeout=MONITOR_OVERVIEW_AUTOMATION_HISTORY_TIMEOUT)
     if not st:
         return None
     metrics = st.get("metrics") or {}
@@ -625,9 +660,65 @@ def _get_processing_history_for_monitor() -> dict[str, Any] | None:
     return hist if isinstance(hist, dict) else None
 
 
+def _collect_overview_dedup_stats() -> dict[str, Any] | None:
+    """Aggregate enrichment_status across domains; short TTL cache to avoid COUNT storms."""
+    import time as _time
+
+    global _overview_dedup_cache, _overview_dedup_cache_at
+    now = _time.monotonic()
+    ttl = _monitoring_overview_dedup_ttl_seconds()
+    if _overview_dedup_cache is not None and now - _overview_dedup_cache_at <= ttl:
+        return dict(_overview_dedup_cache)
+
+    try:
+        from api.shared.database import get_ui_db_connection_context
+
+        with get_ui_db_connection_context() as conn:
+            if not conn:
+                return None
+            with conn.cursor() as cur:
+                cur.execute("SET LOCAL statement_timeout = '1500ms'")
+                pairs = list(iter_url_schema_pairs())
+                if not pairs:
+                    return None
+                parts: list[str] = []
+                for _domain_key, schema in pairs:
+                    parts.append(
+                        f"SELECT "
+                        f"  COUNT(*) FILTER (WHERE enrichment_status IN ('pending','pull_deferred')) AS pending,"
+                        f"  COUNT(*) FILTER (WHERE enrichment_status = 'failed')                 AS failed,"
+                        f"  COUNT(*) FILTER (WHERE enrichment_status IN ('enriched','partial'))    AS partial,"
+                        f"  COUNT(*) FILTER (WHERE enrichment_status NOT IN ('pending','pull_deferred','failed','enriched','partial')) AS other,"
+                        f"  COUNT(*)                                                                 AS total "
+                        f"FROM {schema}.articles"
+                    )
+                cur.execute(" UNION ALL ".join(parts))
+                rows = cur.fetchall()
+                if not rows:
+                    return None
+                dedup_stats = {
+                    "pending_count": sum(r[0] or 0 for r in rows),
+                    "failed_count": sum(r[1] or 0 for r in rows),
+                    "partial_count": sum(r[2] or 0 for r in rows),
+                    "other_count": sum(r[3] or 0 for r in rows),
+                    "total_items": sum(r[4] or 0 for r in rows),
+                    "as_of_utc": datetime.now(timezone.utc).isoformat(),
+                }
+                _overview_dedup_cache = dedup_stats
+                _overview_dedup_cache_at = now
+                return dedup_stats
+    except Exception as e:
+        logger.debug("Dedup stats collection failed: %s", e)
+        if _overview_dedup_cache is not None:
+            return dict(_overview_dedup_cache)
+        return None
+
+
 def _build_monitoring_overview_sync(request: Request) -> dict[str, Any]:
     """Build overview payload (runs in thread pool; must stay bounded)."""
     connections: dict[str, Any] = {"api": "ok"}
+    live_automation = getattr(request.app.state, "automation", None)
+    overview_status = _safe_get_automation_status(live_automation, timeout=1.5)
     db_status = "unknown"
     try:
         # Direct sync call — we are already on asyncio.to_thread() event loop.
@@ -659,7 +750,6 @@ def _build_monitoring_overview_sync(request: Request) -> dict[str, Any]:
     connections["webserver"] = webserver
 
     activities: dict[str, Any] = {}
-    live_automation = getattr(request.app.state, "automation", None)
     try:
         from services.activity_feed_service import get_activity_feed
 
@@ -668,17 +758,21 @@ def _build_monitoring_overview_sync(request: Request) -> dict[str, Any]:
         if not isinstance(cur, list):
             cur = []
         if not cur:
-            cur = _synthesize_current_activities_from_automation(live_automation)
+            cur = _synthesize_current_activities_from_automation(
+                live_automation, status_snapshot=overview_status
+            )
         if cur:
             try:
                 merged = _merge_current_activities_with_run_counts(
-                    cur, automation=live_automation
+                    cur,
+                    automation=live_automation,
+                    status_snapshot=overview_status,
                 )
             except Exception as e:
                 logger.debug("Activity feed merge: %s", e)
                 merged = cur
             try:
-                hist = _get_processing_history_for_monitor()
+                hist = _get_processing_history_for_monitor(status_snapshot=overview_status)
                 merged = _enrich_current_activities_with_run_estimates(
                     merged,
                     processing_history=hist,
@@ -691,56 +785,21 @@ def _build_monitoring_overview_sync(request: Request) -> dict[str, Any]:
             activities = {**activities, "current": []}
     except Exception as e:
         logger.debug("Activity feed: %s", e)
-        syn = _synthesize_current_activities_from_automation(live_automation)
+        syn = _synthesize_current_activities_from_automation(
+            live_automation, status_snapshot=overview_status
+        )
         if syn:
             try:
                 syn = _merge_current_activities_with_run_counts(
-                    syn, automation=live_automation
+                    syn,
+                    automation=live_automation,
+                    status_snapshot=overview_status,
                 )
             except Exception:
                 pass
         activities = {"current": syn, "recent": []}
 
-    # Dedup stats: aggregate enrichment_status across all active domain articles tables
-    dedup_stats = None
-    try:
-        conn = get_monitoring_db_connection()
-        with conn.cursor() as cur:
-            cur.execute("SET LOCAL statement_timeout = '3s'")
-            pairs = list(iter_url_schema_pairs())
-            if not pairs:
-                logger.debug("No active domains for dedup stats")
-            else:
-                parts: list[str] = []
-                for _domain_key, schema in pairs:
-                    parts.append(
-                        f"SELECT "
-                        f"  COUNT(*) FILTER (WHERE enrichment_status IN ('pending','pull_deferred')) AS pending,"
-                        f"  COUNT(*) FILTER (WHERE enrichment_status = 'failed')                 AS failed,"
-                        f"  COUNT(*) FILTER (WHERE enrichment_status IN ('enriched','partial'))    AS partial,"
-                        f"  COUNT(*) FILTER (WHERE enrichment_status NOT IN ('pending','pull_deferred','failed','enriched','partial')) AS other,"
-                        f"  COUNT(*)                                                                 AS total "
-                        f"FROM {schema}.articles"
-                    )
-                sql = " UNION ALL ".join(parts)
-                cur.execute(sql)
-                rows = cur.fetchall()
-                if rows:
-                    pending_count = sum(r[0] or 0 for r in rows)
-                    failed_count = sum(r[1] or 0 for r in rows)
-                    partial_count = sum(r[2] or 0 for r in rows)
-                    other_count = sum(r[3] or 0 for r in rows)
-                    total_items = sum(r[4] or 0 for r in rows)
-                    dedup_stats = {
-                        "pending_count": pending_count,
-                        "failed_count": failed_count,
-                        "partial_count": partial_count,
-                        "other_count": other_count,
-                        "total_items": total_items,
-                        "as_of_utc": datetime.now().isoformat(),
-                    }
-    except Exception as e:
-        logger.debug("Dedup stats collection failed: %s", e)
+    dedup_stats = _collect_overview_dedup_stats()
 
     return {
         "success": True,
@@ -758,13 +817,17 @@ async def get_monitoring_overview(request: Request):
     Use for the monitoring UI that shows system health and "what the backend is doing".
     """
     try:
+        overview_timeout = _monitoring_overview_timeout_seconds()
         return await asyncio.wait_for(
             asyncio.to_thread(_build_monitoring_overview_sync, request),
-            timeout=8.0,
+            timeout=overview_timeout,
         )
     except asyncio.TimeoutError:
         # Return best-effort data so the UI never blanks out on page load.
-        logger.warning("monitoring/overview timed out after 8s — returning degraded snapshot")
+        logger.warning(
+            "monitoring/overview timed out after %.1fs — returning degraded snapshot",
+            _monitoring_overview_timeout_seconds(),
+        )
         try:
             webserver = {}
             from api.shared.services.route_supervisor import get_route_supervisor

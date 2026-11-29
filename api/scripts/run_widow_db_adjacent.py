@@ -5,7 +5,7 @@ Widow (or any DB-local host): run DB-adjacent automation steps without FastAPI o
 Use when the main GPU machine runs the API + AutomationManager but RSS and light SQL-heavy sync run next to Postgres.
 
 Typical cron (every 15 min for sync; RSS often stays on newsplatform-secondary.service instead):
-  cd /opt/news-intelligence && PYTHONPATH=api \\
+  cd /opt/news-intelligence && PYTHONPATH=/opt/news-intelligence:/opt/news-intelligence/api \\
     .venv/bin/python api/scripts/run_widow_db_adjacent.py --context-sync --entity-profile-sync --pending-db-flush
 
 See docs/WIDOW_DB_ADJACENT_CRON.md
@@ -21,16 +21,23 @@ from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _API_DIR = _REPO_ROOT / "api"
-if str(_API_DIR) not in sys.path:
-    sys.path.insert(0, str(_API_DIR))
+for p in (_REPO_ROOT, _API_DIR):
+    s = str(p)
+    if s not in sys.path:
+        sys.path.insert(0, s)
 
 
 def _load_env() -> None:
-    env_file = _REPO_ROOT / ".env"
-    if env_file.is_file():
+    try:
         from dotenv import load_dotenv
-
-        load_dotenv(env_file, override=False)
+    except ImportError:
+        return
+    for env_file in (
+        _REPO_ROOT / ".env",
+        _REPO_ROOT / "configs" / ".env",
+    ):
+        if env_file.is_file():
+            load_dotenv(env_file, override=False)
 
 
 def _run_rss() -> int:

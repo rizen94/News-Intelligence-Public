@@ -251,7 +251,7 @@ Below: **Task** = scheduler key in `schedules`. **Backlog key** = name in `backl
 | Task | Default interval | depends_on | Primary implementation | Inputs / selection | Outputs |
 |------|------------------|------------|------------------------|--------------------|---------|
 | `claim_extraction` | 1800s | `context_sync` | `_execute_claim_extraction` | Batches of contexts without claims / backlog | `intelligence.extracted_claims` (and related) |
-| `claims_to_facts` | 3600s | `claim_extraction` | `_execute_claims_to_facts` | High-confidence claims | `intelligence.versioned_facts` (subject resolution) |
+| `claims_to_facts` | 300s idle (`CLAIMS_TO_FACTS_SCHEDULE_INTERVAL_SEC`); workload cooldown when pending | `claim_extraction` | `_execute_claims_to_facts` | High-confidence claims | `intelligence.versioned_facts` (subject resolution) |
 | `event_tracking` | 900s | `context_sync` | `_execute_event_tracking` | Contexts → events backlog | `tracked_events`, chronicles |
 | `event_coherence_review` | 7200s | `event_tracking` | `_execute_event_coherence_review` | Events needing LLM coherence pass | Updated event metadata |
 | `investigation_report_refresh` | 7200s | `event_tracking` | `_execute_investigation_report_refresh` | Stale investigation reports | Refreshed reports |

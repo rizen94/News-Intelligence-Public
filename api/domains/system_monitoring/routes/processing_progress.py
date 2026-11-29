@@ -515,6 +515,7 @@ def compute_processing_progress_response(
 
             try:
                 from services.backlog_metrics import (
+                    BACKLOG_CACHE_TTL,
                     get_all_backlog_counts,
                     get_all_pending_counts,
                 )
@@ -523,7 +524,14 @@ def compute_processing_progress_response(
                 backlog_m: dict[str, int] = {}
                 if time.monotonic() < _metrics_deadline:
                     try:
-                        pending_m = {k: int(v) for k, v in get_all_pending_counts().items()}
+                        pending_m = {
+                            k: int(v)
+                            for k, v in get_all_pending_counts(
+                                prefer_stale=True,
+                                max_stale_s=float(BACKLOG_CACHE_TTL),
+                                refresh_budget_s=8.0,
+                            ).items()
+                        }
                     except Exception as inner_e:
                         logger.debug("processing_progress pending counts failed: %s", inner_e)
                         pending_metrics_merge_error = (
@@ -532,7 +540,14 @@ def compute_processing_progress_response(
 
                 if time.monotonic() < _metrics_deadline:
                     try:
-                        backlog_m = {k: int(v) for k, v in get_all_backlog_counts().items()}
+                        backlog_m = {
+                            k: int(v)
+                            for k, v in get_all_backlog_counts(
+                                prefer_stale=True,
+                                max_stale_s=float(BACKLOG_CACHE_TTL),
+                                refresh_budget_s=8.0,
+                            ).items()
+                        }
                     except Exception as inner_e:
                         logger.debug("processing_progress backlog counts failed: %s", inner_e)
                         pending_metrics_merge_error = (

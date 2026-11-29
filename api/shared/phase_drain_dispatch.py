@@ -31,6 +31,7 @@ DRAINABLE_PHASES: frozenset[str] = frozenset(
         "content_refinement_queue",
         "story_enhancement",
         "entity_dossier_compile",
+        "event_deduplication",
     }
 )
 
@@ -364,5 +365,35 @@ async def drain_phase(
         max_dossiers = per if articles_per_domain is not None else 20
         compiled = await asyncio.to_thread(_run_scheduled_dossier_compiles, max_dossiers, None)
         return {"processed": int(compiled or 0)}
+
+    if name == "event_deduplication":
+        from api.shared.database import get_db_connection
+        from api.shared.lakehouse_cpu_worker import event_deduplication_drain_limit
+        from services.event_deduplication_service import EventDeduplicationService
+
+        limit = (
+            articles_per_domain
+            if articles_per_domain is not None
+            else event_deduplication_drain_limit()
+        )
+        conn = get_db_connection()
+        if not conn:
+            return {"error": "db_unavailable", "processed": 0}
+        try:
+            svc = EventDeduplicationService(conn)
+            stats = await svc.deduplicate_recent(limit=int(limit))
+            merged = int(stats.get("merged") or 0)
+            checked = int(stats.get("checked") or 0)
+            return {
+                **stats,
+                "processed": merged,
+                "checked": checked,
+                "merged": merged,
+            }
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
     raise ValueError(f"unsupported phase drain: {name}")

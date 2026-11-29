@@ -1,0 +1,31 @@
+# PopOS phase worker — drains REMOTE_PHASE_WORKER_OWNED_PHASES on Widow DB.
+#
+# Install (PopOS):
+#   sudo cp infrastructure/news-intelligence-popos-phase-worker.service /etc/systemd/system/
+#   sudo sed -i 's|/home/pete/Documents/projects/news_intelligence|YOUR_REPO|g' /etc/systemd/system/news-intelligence-popos-phase-worker.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now news-intelligence-popos-phase-worker
+#
+# .env on PopOS: DB_HOST=192.168.93.101 DB_PORT=6432, WORKER_EXECUTION_HOST=popos,
+# WORKER_PHASES=unified_intake_extraction,content_enrichment,event_deduplication
+
+[Unit]
+Description=News Intelligence PopOS remote phase worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pete
+Group=pete
+WorkingDirectory=/home/pete/Documents/projects/news_intelligence
+Environment=PYTHONPATH=/home/pete/Documents/projects/news_intelligence:/home/pete/Documents/projects/news_intelligence/api
+EnvironmentFile=-/home/pete/Documents/projects/news_intelligence/.env
+ExecStart=/home/pete/Documents/projects/news_intelligence/.venv/bin/python /home/pete/Documents/projects/news_intelligence/scripts/run_popos_phase_worker.py
+Restart=on-failure
+RestartSec=15
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ni-popos-phase-worker
+
+[Install]
+WantedBy=multi-user.target

@@ -16,6 +16,16 @@ def test_get_nightly_claims_to_facts_batch_limit_explicit_override(monkeypatch):
     assert ces.get_nightly_claims_to_facts_batch_limit() == 800
 
 
+def test_claims_to_facts_drain_max_seconds_zero_requires_unlimited_flag(monkeypatch):
+    from services import claim_extraction_service as ces
+
+    monkeypatch.setenv("CLAIMS_TO_FACTS_DRAIN_MAX_SECONDS", "0")
+    monkeypatch.delenv("CLAIMS_TO_FACTS_DRAIN_UNLIMITED", raising=False)
+    assert ces._claims_to_facts_drain_max_seconds() == 900.0
+    monkeypatch.setenv("CLAIMS_TO_FACTS_DRAIN_UNLIMITED", "true")
+    assert ces._claims_to_facts_drain_max_seconds() == 0.0
+
+
 def test_claims_to_facts_drain_enabled_default(monkeypatch):
     from services import claim_extraction_service as ces
 

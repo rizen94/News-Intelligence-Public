@@ -257,6 +257,44 @@ export async function fetchVaultHubs(domain?: string | null): Promise<{
   return data;
 }
 
+export type SituationCard = {
+  id: number;
+  surface_kind: string;
+  title?: string;
+  dek?: string | null;
+  href?: string | null;
+  updated_at?: string | null;
+  created_at?: string | null;
+  arc_state?: string | null;
+  event_type?: string | null;
+  storyline_id?: number | null;
+  article_count?: number;
+  active_member_count?: number;
+};
+
+export type SituationsIndexResponse = {
+  ok: boolean;
+  domain: string;
+  tracked_events: SituationCard[];
+  narratives: SituationCard[];
+  vault_hubs: SituationCard[];
+  counts?: Record<string, number>;
+};
+
+export async function fetchSituations(
+  domain?: string | null,
+  limit = 40
+): Promise<SituationsIndexResponse> {
+  const api = getApi();
+  const params: Record<string, string> = { limit: String(limit) };
+  if (domain) params.domain = domain;
+  const { data } = await api.get<SituationsIndexResponse>(
+    '/api/reader/situations',
+    { params }
+  );
+  return data;
+}
+
 export async function fetchVaultHub(
   idOrSlug: string,
   domain?: string | null

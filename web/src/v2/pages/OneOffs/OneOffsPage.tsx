@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { StoryUnit } from '../../components/StoryUnit';
 import { PaginationBar } from '../../components/PaginationBar';
 import { usePagedFeed } from '../../hooks/usePagedFeed';
+import { useSearchParams } from 'react-router-dom';
 
 function dayKey(iso: string | null | undefined): string | null {
   if (!iso) return null;
@@ -13,7 +14,10 @@ function dayKey(iso: string | null | undefined): string | null {
 }
 
 export default function OneOffsPage() {
-  const { items, pagination, error, pending } = usePagedFeed('one_offs', 20);
+  const [params] = useSearchParams();
+  const domain = params.get('domain') || null;
+  
+  const { items, pagination, error, pending } = usePagedFeed('one_offs', 20, { domain });
 
   const byDay = useMemo(() => {
     const map = new Map<string, typeof items>();
