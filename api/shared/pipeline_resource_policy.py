@@ -835,6 +835,9 @@ def refinement_phase_allowed(
         try:
             from services.pipeline_schedule_service import content_refinement_schedule_allowed
 
+            p = pending or {}
+            if int(p.get("content_refinement_queue", 0) or 0) > 0:
+                return True
             return content_refinement_schedule_allowed()
         except Exception:
             return False

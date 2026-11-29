@@ -78,12 +78,30 @@ _OPS_INTAKE_DEFER_EXEMPT: frozenset[str] = frozenset(
     }
 )
 
+# Lane C/D drains that must keep moving during spine catch-up (embed dedupe, canonical sync, ~70B queue).
+_CONTINUOUS_DRAIN_DURING_INTAKE_HOT: frozenset[str] = frozenset(
+    {
+        "event_deduplication",
+        "entity_profile_sync",
+        "content_refinement_queue",
+    }
+)
+
+
+def _extra_intake_defer_exempt_phases() -> frozenset[str]:
+    raw = env_str("INTAKE_PREPROCESS_DEFER_EXTRA_PHASES", "").strip()
+    if not raw:
+        return frozenset()
+    return frozenset(x.strip() for x in raw.split(",") if x.strip())
+
+
 # Lane A+B work may still run during intake-preprocess hot (spine + fresh structure).
 _STRICT_INTAKE_DEFER_EXEMPT: frozenset[str] = frozenset(
     {
         *LANE_A_PHASES,
         *LANE_B_PHASES,
         *_OPS_INTAKE_DEFER_EXEMPT,
+        *_CONTINUOUS_DRAIN_DURING_INTAKE_HOT,
     }
 )
 
@@ -104,7 +122,10 @@ def intake_catchup_strict() -> bool:
 
 
 def intake_preprocess_defer_exempt_phases() -> frozenset[str]:
-    return _STRICT_INTAKE_DEFER_EXEMPT if intake_catchup_strict() else _RELAXED_INTAKE_DEFER_EXEMPT
+    base = (
+        _STRICT_INTAKE_DEFER_EXEMPT if intake_catchup_strict() else _RELAXED_INTAKE_DEFER_EXEMPT
+    )
+    return base | _extra_intake_defer_exempt_phases()
 
 
 def lane_a_clear_threshold() -> int:

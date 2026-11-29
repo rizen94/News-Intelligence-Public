@@ -23,6 +23,8 @@ While **lane A pending** (`enrichment` + `UIE` + `documents` + `context_sync` + 
 
 Exceptions: ops (`pending_db_flush`, `health_check`, `rss_feed_health`) and **collection** (gated separately by collection throttle).
 
+**Continuous drain during intake hot (strict catch-up):** `event_deduplication`, `entity_profile_sync`, and `content_refinement_queue` remain schedulable on Widow while lane A is above the clear threshold. Override/extend with env `INTAKE_PREPROCESS_DEFER_EXTRA_PHASES`. `content_refinement_queue` also runs outside the 02:00–09:00 desk window when its DB queue has pending rows.
+
 **Env:** `INTAKE_CATCHUP_STRICT=true` (default) enforces this via `intake_preprocess_defer_exempt_phases()`. Set `INTAKE_CATCHUP_STRICT=false` to restore legacy behavior (C/D phases exempt from the intake hot gate).
 
 ---
@@ -71,3 +73,5 @@ Until lane A pending stays under target (e.g. &lt; 100 for 48h):
 | **Debt / product** | Lane C + D | Drains after lane A clear; does not alone force postprocess over preprocess |
 
 Do not optimize lane C/D debt while lane A is underwater — it does not improve spine SLA unless paired with enrich + UIE wins.
+
+**CPU offload → Dockside (`192.168.93.95`):** `content_enrichment` + `event_deduplication` (local embeds). **NAS “Lakehouse” (`.100`) is storage only** — not this host. See [LAKEHOUSE_CPU_WORKER.md](LAKEHOUSE_CPU_WORKER.md).

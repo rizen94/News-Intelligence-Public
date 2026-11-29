@@ -55,7 +55,7 @@ Script: **`api/scripts/run_widow_db_adjacent.py`**
 ```bash
 cd /opt/news-intelligence
 mkdir -p logs
-PYTHONPATH=api .venv/bin/python api/scripts/run_widow_db_adjacent.py \
+PYTHONPATH=/opt/news-intelligence:/opt/news-intelligence/api .venv/bin/python api/scripts/run_widow_db_adjacent.py \
   --context-sync --entity-profile-sync --pending-db-flush
 ```
 

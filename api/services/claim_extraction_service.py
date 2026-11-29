@@ -495,11 +495,60 @@ def _claims_to_facts_drain_max_batches() -> int:
 
 
 def _claims_to_facts_drain_max_seconds() -> float:
+    """
+    Wall-clock cap for one daytime drain loop (default 900s).
+    ``0`` only means unlimited when ``CLAIMS_TO_FACTS_DRAIN_UNLIMITED=true``.
+    """
     try:
         x = float(env_str("CLAIMS_TO_FACTS_DRAIN_MAX_SECONDS", "900") or 0)
     except ValueError:
         x = 900.0
+    if x <= 0:
+        unlimited = env_str("CLAIMS_TO_FACTS_DRAIN_UNLIMITED", "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        )
+        return 0.0 if unlimited else 900.0
     return max(0.0, x)
+
+
+def _claims_to_facts_batch_timeout_seconds() -> float:
+    """Per-promote-batch asyncio cap (single ``promote_claims_to_versioned_facts`` call)."""
+    try:
+        x = float(env_str("CLAIMS_TO_FACTS_BATCH_TIMEOUT_SECONDS", "600") or 0)
+    except ValueError:
+        x = 600.0
+    return max(60.0, x) if x > 0 else 600.0
+
+
+def _claims_to_facts_automation_task_timeout_seconds() -> float:
+    """Hard cap around the whole drain coroutine from AutomationManager."""
+    try:
+        x = float(env_str("CLAIMS_TO_FACTS_TASK_MAX_SECONDS", "900") or 0)
+    except ValueError:
+        x = 900.0
+    if x <= 0:
+        return float(_claims_to_facts_drain_max_seconds() or 900.0)
+    return max(60.0, x)
+
+
+def _touch_claims_to_facts_activity_feed(*, batches: int, total_promoted: int) -> None:
+    try:
+        from services.activity_feed_service import get_activity_feed
+
+        get_activity_feed().touch_current(
+            "phase:claims_to_facts",
+            message=(
+                f"Claims to facts — batch {batches}, "
+                f"{total_promoted} promoted this task"
+            ),
+            drain_batches=batches,
+            drain_promoted=total_promoted,
+        )
+    except Exception:
+        pass
 
 
 def _claims_to_facts_drain_max_zero_promote_batches() -> int:
@@ -597,14 +646,29 @@ async def drain_claims_to_facts_for_automation_task(
             break
 
         batch_started = datetime.now(timezone.utc)
-        if per_batch_limit is not None:
-            stats = await asyncio.to_thread(
-                promote_claims_to_versioned_facts,
-                None,
-                int(per_batch_limit),
+        batch_timeout = _claims_to_facts_batch_timeout_seconds()
+        try:
+            if per_batch_limit is not None:
+                stats = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        promote_claims_to_versioned_facts,
+                        None,
+                        int(per_batch_limit),
+                    ),
+                    timeout=batch_timeout,
+                )
+            else:
+                stats = await asyncio.wait_for(
+                    asyncio.to_thread(promote_claims_to_versioned_facts),
+                    timeout=batch_timeout,
+                )
+        except asyncio.TimeoutError:
+            logger.error(
+                "claims_to_facts batch timed out after %.0fs (batch %s) — stopping drain",
+                batch_timeout,
+                batches + 1,
             )
-        else:
-            stats = await asyncio.to_thread(promote_claims_to_versioned_facts)
+            break
         batch_finished = datetime.now(timezone.utc)
         await asyncio.to_thread(
             _persist_claims_to_facts_batch_run,
@@ -636,6 +700,7 @@ async def drain_claims_to_facts_for_automation_task(
         else:
             zero_streak = 0
 
+        _touch_claims_to_facts_activity_feed(batches=batches, total_promoted=total_promoted)
         await asyncio.sleep(0)
 
     if batches > 1 or total_promoted > 0:
@@ -787,7 +852,7 @@ def get_claims_to_facts_backlog_count_mode() -> str:
     return "batch_candidate"
 
 
-def build_claims_to_facts_backlog_where_suffix() -> str:
+def build_claims_to_facts_backlog_where_suffix(*, promotable_hint: bool | None = None) -> str:
     """Fragment appended after ``WHERE ec.confidence >= %s`` — must match promote SELECT."""
     base = (
         claims_to_facts_versioned_fact_absent_sql()
@@ -795,7 +860,12 @@ def build_claims_to_facts_backlog_where_suffix() -> str:
         + claim_promotion_deferred_exclude_sql()
         + claim_promotion_generic_subject_exclude_sql()
     )
-    if get_claims_to_facts_backlog_count_mode() == "promotable_hint":
+    use_hint = (
+        promotable_hint
+        if promotable_hint is not None
+        else (get_claims_to_facts_backlog_count_mode() == "promotable_hint")
+    )
+    if use_hint:
         return base + " AND " + claims_to_facts_resolvable_hint_predicate_sql()
     return base
 
@@ -2055,6 +2125,10 @@ def _promote_claims_to_versioned_facts_one_tx(
                     return stats
 
                 active_schemas = frozenset(get_pipeline_schema_names_active())
+                ctx_ids = {
+                    int(c[1]) for c in claims if len(c) > 1 and c[1] is not None
+                }
+                context_bridges = _prefetch_article_context_bridges(cur, ctx_ids)
                 grouped: dict[tuple, dict[str, object]] = {}
                 subject_resolve_memo: dict[tuple[int | None, str], Any] = {}
                 deferred_ids: list[int] = []
@@ -2078,11 +2152,17 @@ def _promote_claims_to_versioned_facts_one_tx(
                     if memo_key in subject_resolve_memo:
                         entity_profile_id = subject_resolve_memo[memo_key]
                     else:
+                        bridge = (
+                            context_bridges.get(int(context_id))
+                            if context_id is not None
+                            else None
+                        )
                         entity_profile_id = _resolve_claim_to_entity_profile(
                             cur,
                             subject,
                             context_id,
                             active_schema_set=active_schemas,
+                            context_bridge=bridge,
                         )
                         subject_resolve_memo[memo_key] = entity_profile_id
                     if not entity_profile_id:
@@ -2700,12 +2780,38 @@ def _trgm_subject_threshold(norm_lower: str) -> float:
     return short if len(norm_lower) <= 6 else long_t
 
 
+def _prefetch_article_context_bridges(
+    cur, context_ids: set[int]
+) -> dict[int, tuple[str, int]]:
+    """Batch-load domain_key + article_id for claim resolution (one query per promote batch)."""
+    if not context_ids:
+        return {}
+    try:
+        cur.execute(
+            """
+            SELECT context_id, domain_key, article_id
+            FROM intelligence.article_to_context
+            WHERE context_id = ANY(%s)
+            """,
+            (list(context_ids),),
+        )
+        out: dict[int, tuple[str, int]] = {}
+        for cid, dk, aid in cur.fetchall():
+            if cid is not None and dk and aid is not None:
+                out[int(cid)] = (str(dk), int(aid))
+        return out
+    except Exception as e:
+        logger.debug("prefetch article_to_context bridges: %s", e)
+        return {}
+
+
 def _resolve_claim_to_entity_profile(
     cur,
     subject_text: str,
     context_id: int | None = None,
     *,
     active_schema_set: frozenset[str] | None = None,
+    context_bridge: tuple[str, int] | None = None,
 ) -> int | None:
     """
     Resolve claim subject to entity_profiles.id using variants, then exact → fuzzy (pg_trgm).
@@ -2734,7 +2840,9 @@ def _resolve_claim_to_entity_profile(
     try:
         ctx_dk: str | None = None
         ctx_article_id: int | None = None
-        if context_id is not None:
+        if context_bridge is not None:
+            ctx_dk, ctx_article_id = context_bridge[0], int(context_bridge[1])
+        elif context_id is not None:
             cur.execute(
                 """
                 SELECT domain_key, article_id

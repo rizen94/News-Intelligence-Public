@@ -19,7 +19,15 @@ Each process that imports `shared.database.connection` holds **up to**:
 
 **Footprint rule:** sum, over **every** running process (API workers, automation host, PopOS phase workers, scripts, cron), each pool’s **max** connections. That total must stay under PostgreSQL `max_connections` and any **PgBouncer** server pool limit.
 
-Checkout uses **wait/retry** (UI 12s / worker 30s defaults). Cross-host backpressure: Widow/API publishes `db_pool_pressure_advisory`; PopOS workers defer drains when hot.
+Checkout uses **wait/retry** (UI 3s / worker 30s defaults). The **UI pool** is for page loads and Monitor pending COUNTs (`BACKLOG_METRICS_USE_UI_POOL=true`); **worker pool** is automation-only.
+
+**Worker lanes** (no pool size change): `AUTOMATION_DB_POOL_HEAVY_RESERVE_SLOTS` (default 10) keeps headroom for heavy drains (`db_heavy` / `gpu_heavy`). Light phases defer when usage exceeds `max - reserve`; heavy phases defer only near full pool (`AUTOMATION_DB_POOL_LANE_SCHEDULING`, default on). See `api/shared/database/pool_scheduling_lanes.py`.
+
+**Pending COUNT storm:** default `BACKLOG_CACHE_TTL_SECONDS=120`, single-flight `_refresh_cache`, scheduler uses `get_scheduler_pending_counts()` (stale-ok + 12s budget), Monitor `include_pending_metrics` prefers stale cache. Pending SQL uses UI pool (`BACKLOG_METRICS_USE_UI_POOL`).
+
+**Connection lifetime:** never hold worker pool checkouts across Ollama/HTTP — read → release → LLM → short write (see `connection.py` module doc).
+
+Cross-host backpressure: Widow/API publishes `db_pool_pressure_advisory`; PopOS workers defer drains when hot.
 
 See `docs/PGBOUNCER_AND_CONNECTION_BUDGET.md` and `docs/CODING_STYLE_GUIDE.md` (connection pools).
 

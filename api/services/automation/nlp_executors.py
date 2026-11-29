@@ -187,9 +187,25 @@ async def execute_claims_to_facts(task) -> None:
         # Nightly sequential: one promote per run — outer NIGHTLY_SEQUENTIAL_PHASE_LOOP_CAPS repeats.
         if claims_to_facts_drain_enabled() and not is_nightly_seq:
             task.metadata["skip_automation_run_history"] = True
-            total, batches = await drain_claims_to_facts_for_automation_task(
-                per_batch_limit=per_batch,
+            from services.claim_extraction_service import (
+                _claims_to_facts_automation_task_timeout_seconds,
             )
+
+            task_cap = _claims_to_facts_automation_task_timeout_seconds()
+            try:
+                total, batches = await asyncio.wait_for(
+                    drain_claims_to_facts_for_automation_task(
+                        per_batch_limit=per_batch,
+                    ),
+                    timeout=task_cap,
+                )
+            except asyncio.TimeoutError:
+                logger.error(
+                    "claims_to_facts automation task hard timeout after %.0fs",
+                    task_cap,
+                )
+                task.metadata["claims_to_facts_task_timeout"] = True
+                total, batches = 0, 0
             if total > 0:
                 logger.info(
                     "Claims to facts: %s rows promoted (%s batch(es) in one task)",

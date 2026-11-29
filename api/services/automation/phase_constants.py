@@ -34,6 +34,8 @@ BATCH_PHASES_CONTINUOUS = {
     "storyline_assembly",
     "research_paper_profiling",
     "claim_evidence_appraisal",
+    "claims_to_facts",
+    "entity_profile_sync",
 }
 
 # When these phases have pending >= AUTOMATION_BACKLOG_SEVERE_THRESHOLD, claim_extraction
@@ -215,6 +217,15 @@ AUTOMATION_EXECUTOR_MAX_WORKERS = _env_int("AUTOMATION_EXECUTOR_MAX_WORKERS", 6)
 # Seconds between scheduler ticks; min cooldown between re-enqueue of same phase when backlog exists.
 WORKLOAD_MIN_COOLDOWN = max(1, int(os.environ.get("AUTOMATION_WORKLOAD_MIN_COOLDOWN_SECONDS", "10")))
 AUTOMATION_SCHEDULER_TICK_SECONDS = max(1, int(os.environ.get("AUTOMATION_SCHEDULER_TICK_SECONDS", "5")))
+
+# Idle/fallback schedule interval when workload-driven mode has no pending/backlog (see _should_schedule_phase).
+# ``claims_to_facts`` is also in SKIP_WHEN_EMPTY — at pending=0 the phase is not scheduled regardless.
+CLAIMS_TO_FACTS_SCHEDULE_INTERVAL_SEC = _env_int(
+    "CLAIMS_TO_FACTS_SCHEDULE_INTERVAL_SEC", 300, minimum=60
+)
+
+# Daytime context_sync articles→contexts per active domain per run
+CONTEXT_SYNC_BATCH_LIMIT = _env_int("CONTEXT_SYNC_BATCH_LIMIT", 100, minimum=10)
 
 # When true (default), skip dynamic_resource_service +/-1 scaling; floor max_concurrent_tasks with env below.
 _AUTOMATION_DISABLE_DYNAMIC_TASK_SCALING = os.environ.get(

@@ -53,7 +53,7 @@ SCHEDULE_INTERVAL_SECONDS: dict[str, int] = {
     "context_sync": 900,
     "entity_profile_sync": 21600,
     "claim_extraction": 1800,
-    "claims_to_facts": 3600,
+    "claims_to_facts": int(os.environ.get("CLAIMS_TO_FACTS_SCHEDULE_INTERVAL_SEC", "300")),
     "event_tracking": 900,
     "event_coherence_review": 7200,
     "investigation_report_refresh": 7200,

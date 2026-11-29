@@ -34,7 +34,7 @@ function withNavHref(it: { domain: string; storyline_id: number; href?: string }
   };
 }
 
-export function usePagedFeed(section: FeedSection, pageSize = 12) {
+export function usePagedFeed(section: FeedSection, pageSize = 12, options?: { domain?: string }) {
   const domain = useV2Domain();
   const [params] = useSearchParams();
   const page = pageFromSearch(params);
@@ -52,8 +52,8 @@ export function usePagedFeed(section: FeedSection, pageSize = 12) {
     setItems([]);
     setPagination(null);
     
-    // Ensure domain is properly handled - if null (all domains), use default politics
-    const effectiveDomain = domain || 'politics';
+    // Use domain from options if provided, otherwise use the default domain
+    const effectiveDomain = options?.domain ?? domain;
     
     fetchReaderHome(effectiveDomain, { page, pageSize, section })
       .then(res => {
@@ -86,7 +86,7 @@ export function usePagedFeed(section: FeedSection, pageSize = 12) {
     return () => {
       cancelled = true;
     };
-  }, [domain, page, pageSize, section]);
+  }, [domain, options?.domain, page, pageSize, section]);
 
   return { domain, page, items, pagination, error, pending, windowHours };
 }

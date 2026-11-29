@@ -56,6 +56,7 @@ POPOS_WORKER_SUPPORTED_PHASES: frozenset[str] = frozenset(
         "chronological_events_catchup",
         "story_continuation",
         "content_refinement_queue",
+        "event_deduplication",
     }
 )
 
@@ -67,7 +68,7 @@ def _parse_phase_csv(raw: str) -> frozenset[str]:
 def is_remote_phase_worker_process() -> bool:
     """True when this process is the PopOS (or dedicated) phase worker, not Widow API."""
     host = env_str("WORKER_EXECUTION_HOST", "").strip().lower()
-    return host in ("popos", "remote", "worker")
+    return host in ("popos", "remote", "worker", "lakehouse", "dockside")
 
 
 def worker_phases() -> frozenset[str]:

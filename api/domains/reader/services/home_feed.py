@@ -543,7 +543,18 @@ def _inject_daily_briefing_lead(items: list[dict[str, Any]]) -> list[dict[str, A
     ]
 
 
-def _morning_expansion_units(*, lane_filter: str | None = None) -> list[dict[str, Any]]:
+def _filter_units_by_domain(
+    units: list[dict[str, Any]], domain_filter: str | None
+) -> list[dict[str, Any]]:
+    if not domain_filter:
+        return units
+    key = domain_filter.strip().lower()
+    return [u for u in units if str(u.get("domain") or "").strip().lower() == key]
+
+
+def _morning_expansion_units(
+    *, lane_filter: str | None = None, domain_filter: str | None = None
+) -> list[dict[str, Any]]:
     """Build StoryUnits from morning expansions (optional lane filter)."""
     from datetime import date, datetime
 
@@ -608,15 +619,17 @@ def _morning_expansion_units(*, lane_filter: str | None = None) -> list[dict[str
         unit["vault_path"] = ex.get("vault_path")
         unit["summary_md"] = dek if dek != "Morning expansion ready." else None
         out.append(unit)
-    return out
+    return _filter_units_by_domain(out, domain_filter)
 
 
-def _inject_morning_expansion_catalog(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _inject_morning_expansion_catalog(
+    items: list[dict[str, Any]], *, domain_filter: str | None = None
+) -> list[dict[str, Any]]:
     """News lead: new-of-note expansions (ongoing arcs live under Current Events)."""
-    catalog = _morning_expansion_units(lane_filter="new")
+    catalog = _morning_expansion_units(lane_filter="new", domain_filter=domain_filter)
     # If manager marked nothing as new, still surface a short mixed slate on News.
     if not catalog:
-        catalog = _morning_expansion_units(lane_filter=None)[:8]
+        catalog = _morning_expansion_units(lane_filter=None, domain_filter=domain_filter)[:8]
     if not catalog:
         return _inject_daily_briefing_lead(items)
 
@@ -634,7 +647,9 @@ def _inject_morning_expansion_catalog(items: list[dict[str, Any]]) -> list[dict[
     return catalog + rest_f
 
 
-def _priority_current_event_units(*, limit: int = 40) -> list[dict[str, Any]]:
+def _priority_current_event_units(
+    *, limit: int = 40, domain_filter: str | None = None
+) -> list[dict[str, Any]]:
     """Current Events from biggest / freshest / longest-running vault event notes."""
     from datetime import datetime
 
@@ -700,15 +715,19 @@ def _priority_current_event_units(*, limit: int = 40) -> list[dict[str, Any]]:
         unit["note_chars"] = note_chars
         unit["age_days"] = age_days
         out.append(unit)
-    return out
+    return _filter_units_by_domain(out, domain_filter)
 
 
-def _inject_morning_ongoing_into_current(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _inject_morning_ongoing_into_current(
+    items: list[dict[str, Any]], *, domain_filter: str | None = None
+) -> list[dict[str, Any]]:
     """Current Events lead: weightiest vault event notes as storyline articles."""
-    catalog = _priority_current_event_units(limit=40)
+    catalog = _priority_current_event_units(limit=40, domain_filter=domain_filter)
     if not catalog:
         # Fallback to morning ongoing lane if vault weight ranking is empty.
-        catalog = _morning_expansion_units(lane_filter="ongoing")
+        catalog = _morning_expansion_units(
+            lane_filter="ongoing", domain_filter=domain_filter
+        )
     if not catalog:
         return items
     rest = [
@@ -990,25 +1009,45 @@ def _batch_open_tracked(
         logger.debug("batch tracked_events: %s", exc)
         return set()
 
+    from api.shared.domain_registry import normalize_domain_key
+
     wanted = set(pairs)
     hits: set[tuple[str, int]] = set()
     for sid_raw, dkeys, ename, etype, brief in events:
         blob = f"{ename} {etype} {brief}".lower()
-        dkey_list = list(dkeys) if dkeys else []
+        dkey_list = [normalize_domain_key(str(k)) for k in (dkeys or []) if k]
+        te_domain: str | None = None
+        te_sid: str | None = None
+        if sid_raw and ":" in str(sid_raw):
+            left, right = str(sid_raw).split(":", 1)
+            te_domain = normalize_domain_key(left.strip())
+            te_sid = right.strip()
         for domain, sid in wanted:
             if (domain, sid) in hits:
                 continue
             sid_s = str(sid)
-            domain_ok = (sid_raw == sid_s) or (domain in dkey_list)
-            if not domain_ok:
+            nd = normalize_domain_key(domain)
+            if te_domain and te_sid:
+                if te_domain == nd and te_sid == sid_s:
+                    hits.add((domain, sid))
                 continue
             text_ok = (
                 f"#{sid_s}" in blob
                 or f"storyline {sid_s}" in blob
                 or f"storyline_id={sid_s}" in blob
             )
-            if text_ok:
+            if te_sid == sid_s and te_domain == nd and text_ok:
                 hits.add((domain, sid))
+                continue
+            if nd not in dkey_list:
+                continue
+            if len(dkey_list) > 4:
+                # Over-tagged tracked_events (all silos) — require explicit storyline in prose.
+                if not text_ok:
+                    continue
+            elif not text_ok:
+                continue
+            hits.add((domain, sid))
     return hits
 
 
@@ -1573,7 +1612,7 @@ def build_reader_home(
 
         # Morning expansion catalog for News (new-of-note) — not a briefing article
         try:
-            news = _inject_morning_expansion_catalog(news)
+            news = _inject_morning_expansion_catalog(news, domain_filter=domain)
         except Exception as cat_exc:
             logger.debug("morning expansion catalog: %s", cat_exc)
         try:
@@ -1582,7 +1621,7 @@ def build_reader_home(
             logger.debug("daily briefing strip: %s", brief_exc)
     # Current Events: ongoing morning expansions as storyline articles
     try:
-        current = _inject_morning_ongoing_into_current(current)
+        current = _inject_morning_ongoing_into_current(current, domain_filter=domain)
     except Exception as cur_exc:
         logger.debug("morning ongoing into current: %s", cur_exc)
 

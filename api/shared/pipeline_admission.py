@@ -11,6 +11,7 @@ Lane priority (A→D): ``docs/PIPELINE_PROCESSING_LANES.md``,
 from __future__ import annotations
 
 import logging
+import threading
 from typing import Any, Literal
 
 logger = logging.getLogger(__name__)
@@ -264,6 +265,104 @@ def mode_collection_downstream_max() -> int:
     return _mode_int("collection_downstream_max", 1200, env="COLLECTION_THROTTLE_PENDING_THRESHOLD")
 
 
+# Weekday daytime: drain claims_to_facts before assembly/refinement until backlog clears.
+DAYTIME_C2F_BURNDOWN_PRIORITY: tuple[str, ...] = (
+    "claims_to_facts",
+    "claim_extraction",
+    "spine_sql_tail",
+    "context_sync",
+    "extracted_claims_dedupe",
+    "claim_subject_gap_refresh",
+    "entity_profile_sync",
+    "event_tracking",
+    "pending_db_flush",
+)
+
+
+def claims_to_facts_daytime_burndown_enabled() -> bool:
+    from api.config.runtime import env_str
+
+    return env_str("CLAIMS_TO_FACTS_DAYTIME_BURNDOWN_ENABLED", "true").lower() not in (
+        "0",
+        "false",
+        "no",
+        "off",
+    )
+
+
+def claims_to_facts_burndown_enter_threshold() -> int:
+    """Enter burndown when pending (see ``claims_pending_for_burndown_gate``) is at or above this."""
+    return max(1, _mode_int("claims_to_facts_burndown_threshold", 200, env="CLAIMS_TO_FACTS_DAYTIME_BURNDOWN_THRESHOLD"))
+
+
+def claims_to_facts_burndown_clear_threshold() -> int:
+    """
+    **Caught up** for daytime C2F burndown: pending strictly below this exits burndown
+    (typical scheduler + collection resume). Default 50.
+    """
+    return max(0, _mode_int("claims_to_facts_burndown_clear", 50, env="CLAIMS_TO_FACTS_DAYTIME_BURNDOWN_CLEAR_THRESHOLD"))
+
+
+_c2f_burndown_latched = False
+_c2f_burndown_lock = threading.Lock()
+
+
+def claims_pending_for_burndown_gate(pending: dict[str, int] | None) -> int:
+    """
+    Pending count used only for enter/exit of daytime C2F burndown.
+
+    Default: **promotable_hint** COUNT (claims likely promotable without fuzzy), even when
+    ``CLAIMS_TO_FACTS_BACKLOG_COUNT_MODE=batch_candidate`` for drains — so burndown does
+    not latch forever on the ~17k SQL pool. Falls back to scheduler cache on COUNT failure.
+    """
+    cached = int((pending or {}).get("claims_to_facts", 0) or 0)
+    try:
+        from services.backlog_metrics import count_claims_to_facts_pending_for_burndown
+
+        fresh = count_claims_to_facts_pending_for_burndown()
+        if fresh is not None:
+            return fresh
+    except Exception as e:
+        logger.debug("burndown gate count: %s", e)
+    return cached
+
+
+def claims_to_facts_daytime_burndown_active(pending: dict[str, int] | None) -> bool:
+    """
+    True during weekday daytime while C2F burndown is latched (see thresholds below).
+
+    **Enter:** pending >= ``CLAIMS_TO_FACTS_DAYTIME_BURNDOWN_THRESHOLD`` (default 200).
+    **Caught up / exit:** pending < ``CLAIMS_TO_FACTS_DAYTIME_BURNDOWN_CLEAR_THRESHOLD`` (default 50).
+
+    While active: flat scheduler ``mode_daytime_c2f_burndown``, no collection_cycle, C2F-first queue.
+    After exit: normal ``compute_mode`` priorities, collection throttle rules, and phase ordering resume.
+    Outside weekday daytime window the latch resets (nightly behavior unchanged).
+    """
+    global _c2f_burndown_latched
+    if not claims_to_facts_daytime_burndown_enabled():
+        with _c2f_burndown_lock:
+            _c2f_burndown_latched = False
+        return False
+    try:
+        from services.pipeline_schedule_service import in_weekday_daytime_window
+
+        if not in_weekday_daytime_window():
+            with _c2f_burndown_lock:
+                _c2f_burndown_latched = False
+            return False
+    except Exception:
+        return False
+    claims = claims_pending_for_burndown_gate(pending)
+    enter = claims_to_facts_burndown_enter_threshold()
+    clear = claims_to_facts_burndown_clear_threshold()
+    with _c2f_burndown_lock:
+        if claims >= enter:
+            _c2f_burndown_latched = True
+        elif claims < clear:
+            _c2f_burndown_latched = False
+        return _c2f_burndown_latched
+
+
 def compute_mode(
     pending: dict[str, int],
     *,
@@ -297,7 +396,12 @@ def compute_mode(
     return "maintenance"
 
 
-def priority_list(mode: SchedulerMode) -> tuple[str, ...]:
+def priority_list(
+    mode: SchedulerMode,
+    pending: dict[str, int] | None = None,
+) -> tuple[str, ...]:
+    if pending is not None and claims_to_facts_daytime_burndown_active(pending):
+        return DAYTIME_C2F_BURNDOWN_PRIORITY
     if mode == "pressure":
         return PRESSURE_PRIORITY
     if mode == "preprocess":
@@ -512,6 +616,9 @@ def _collection_allowed_flat(pending: dict[str, int], automation: Any, *, mode: 
 
     from api.config.runtime import env_str
 
+    if claims_to_facts_daytime_burndown_active(pending):
+        return False
+
     # Avoid importing services.automation_manager (pulls DB via services/__init__).
     try:
         from services.automation_manager import (
@@ -588,11 +695,14 @@ def pick_next_phases_flat(
         return [], "wait_resources_critical"
 
     mode = compute_mode(pending, pressure=pressure)
-    branch = branch_label(mode)
-    candidates = list(priority_list(mode))
+    c2f_burndown = claims_to_facts_daytime_burndown_active(pending)
+    branch = (
+        "mode_daytime_c2f_burndown" if c2f_burndown else branch_label(mode)
+    )
+    candidates = list(priority_list(mode, pending))
 
     # Append remaining catchup peers with pending so the queue stays loaded.
-    if mode in ("preprocess", "postprocess") and catchup_phase_names:
+    if mode in ("preprocess", "postprocess") and catchup_phase_names and not c2f_burndown:
         extra = sorted(
             (
                 ph
@@ -615,7 +725,7 @@ def pick_next_phases_flat(
         if "pending_db_flush" not in candidates:
             candidates.append("pending_db_flush")
 
-    if mode != "pressure" and "collection_cycle" not in candidates:
+    if mode != "pressure" and not c2f_burndown and "collection_cycle" not in candidates:
         candidates.append("collection_cycle")
 
     desired: list[str] = []

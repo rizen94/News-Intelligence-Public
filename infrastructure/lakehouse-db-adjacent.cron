@@ -1,0 +1,12 @@
+# Lakehouse: DB-adjacent jobs next to Widow Postgres (no API on Lakehouse).
+# Install:
+#   sudo cp infrastructure/lakehouse-db-adjacent.cron /etc/cron.d/news-intelligence-lakehouse-db
+#   sudo sed -i 's|/opt/news-intelligence|YOUR_REPO_ROOT|g' /etc/cron.d/news-intelligence-lakehouse-db
+#   sudo chmod 644 /etc/cron.d/news-intelligence-lakehouse-db
+#
+# Widow API .env should disable duplicate phases (see docs/LAKEHOUSE_CPU_WORKER.md).
+
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+
+*/15 * * * * pete cd /opt/news-intelligence && PYTHONPATH=api /opt/news-intelligence/.venv/bin/python api/scripts/run_widow_db_adjacent.py --context-sync --entity-profile-sync --pending-db-flush >> /opt/news-intelligence/logs/lakehouse_db_adjacent.log 2>&1

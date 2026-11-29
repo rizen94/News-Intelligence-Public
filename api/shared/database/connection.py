@@ -9,8 +9,8 @@ or duplicate env parsing. Config is **only** ``DB_*`` environment variables
 (see ``get_db_config``). Docker samples that use ``DATABASE_URL`` are not authoritative.
 
 Pool architecture (4 independent psycopg2 pools + SA; target **PgBouncer** or Postgres via ``DB_HOST``/``DB_PORT``):
-  - UI pool     (psycopg2): page loads & monitoring — DB_POOL_UI_MIN/MAX (default 2/16); **3 s** checkout — prioritize responsiveness
-  - Worker pool (psycopg2): automation & batch — DB_POOL_WORKER_MIN/MAX (default 2/28); raise MAX only when Postgres/PgBouncer headroom allows
+  - UI pool     (psycopg2): page loads, reader routes, backlog_metrics COUNTs — DB_POOL_UI_MIN/MAX (default 2/16); **3 s** checkout
+  - Worker pool (psycopg2): automation drains — DB_POOL_WORKER_MIN/MAX; lane scheduling reserves heavy headroom (see pool_scheduling_lanes.py)
   - Health pool (psycopg2): automation ``health_check`` probes + ``automation_run_history`` rows for that phase — DB_POOL_HEALTH_MIN/MAX (default 1/2); short checkout (``DB_HEALTH_GETCONN_TIMEOUT_SECONDS``, default **2 s**) so liveness is tracked even when the worker pool is saturated
   - SA pool   (SQLAlchemy): ORM-based services — DB_POOL_SA_SIZE/OVERFLOW (default 3/8)
 
@@ -860,9 +860,8 @@ def automation_db_pool_should_defer_phase(phase_name: str) -> bool:
     """
     True when this phase should not be newly scheduled while the worker DB pool is under pressure.
 
-    Defers when utilization OR pressure (in_use+waiters)/max is at threshold, or any checkout
-    waiter is already blocked. Waiters alone matter: util can sit at 0.75 with several threads
-    blocked on getconn while new work keeps being scheduled.
+    With ``AUTOMATION_DB_POOL_LANE_SCHEDULING`` (default on), heavy drains (gpu/db heavy) keep
+  reserved headroom; light work defers earlier (see ``pool_scheduling_lanes``).
 
     Does not apply to tasks already queued. Exempt phases (health_check, pending_db_flush) always pass.
     """
@@ -876,8 +875,27 @@ def automation_db_pool_should_defer_phase(phase_name: str) -> bool:
         utilization = float(worker.get("utilization") or 0.0)
         pressure = float(worker.get("pressure") or utilization)
         waiters = int(worker.get("waiters") or 0)
+        in_use = int(worker.get("in_use") or worker.get("checked_out") or 0)
+        maxconn = int(worker.get("max") or worker.get("maxconn") or 0)
     except Exception:
         return False
+    try:
+        from api.shared.database.pool_scheduling_lanes import (
+            automation_db_pool_lane_should_defer,
+            pool_lane_scheduling_enabled,
+        )
+
+        if pool_lane_scheduling_enabled() and maxconn > 0:
+            return automation_db_pool_lane_should_defer(
+                phase_name,
+                worker_max=maxconn,
+                in_use=in_use,
+                waiters=waiters,
+                utilization=utilization,
+                pressure=pressure,
+            )
+    except Exception as e:
+        logger.debug("pool lane defer fallback for %s: %s", phase_name, e)
     try:
         threshold = float(env_str("AUTOMATION_DB_WORKER_UTILIZATION_SKIP_THRESHOLD", "0.82"))
     except ValueError:

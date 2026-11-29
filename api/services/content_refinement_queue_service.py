@@ -1259,7 +1259,6 @@ async def _run_timeline_narrative(domain_key: str, storyline_id: int, mode: str)
     if not conn:
         raise RuntimeError("no_db_connection")
     try:
-        from services.narrative_synthesis_service import NarrativeSynthesisService
         from services.timeline_builder_service import TimelineBuilderService
 
         tb = TimelineBuilderService(conn, schema_name=schema)
@@ -1267,62 +1266,69 @@ async def _run_timeline_narrative(domain_key: str, storyline_id: int, mode: str)
         if not timeline.get("events"):
             raise RuntimeError("no_timeline_events")
 
-        context_bundle: dict | None = None
         retrieval_query = ""
-        try:
-            title_row = None
-            with conn.cursor() as cur:
-                cur.execute(
-                    f"SELECT title FROM {schema}.storylines WHERE id = %s",
-                    (storyline_id,),
-                )
-                title_row = cur.fetchone()
-            if title_row and title_row[0]:
-                retrieval_query = str(title_row[0])
-            if timeline.get("events"):
-                latest = timeline["events"][-1]
-                retrieval_query = f"{retrieval_query} {latest.get('title', '')}".strip()
-
-            from services.context_bundle_service import ContextBundleService
-
-            context_bundle = await ContextBundleService().build_context_bundle(
-                storyline_id=storyline_id,
-                domain_key=domain_key,
-                query=retrieval_query or f"storyline {storyline_id}",
+        with conn.cursor() as cur:
+            cur.execute(
+                f"SELECT title FROM {schema}.storylines WHERE id = %s",
+                (storyline_id,),
             )
-        except Exception as hc_err:
-            logger.debug("timeline narrative context_bundle: %s", hc_err)
+            title_row = cur.fetchone()
+        if title_row and title_row[0]:
+            retrieval_query = str(title_row[0])
+        if timeline.get("events"):
+            latest = timeline["events"][-1]
+            retrieval_query = f"{retrieval_query} {latest.get('title', '')}".strip()
+    finally:
+        conn.close()
 
-        timeline["storyline_id"] = storyline_id
-        timeline["domain_key"] = domain_key
+    context_bundle: dict | None = None
+    try:
+        from services.context_bundle_service import ContextBundleService
 
-        ns = NarrativeSynthesisService()
-        try:
-            narrative_kwargs = {
-                "context_bundle": context_bundle,
-                "storyline_id": storyline_id,
-                "domain_key": domain_key,
-                "retrieval_query": retrieval_query or None,
-            }
-            if mode == "briefing":
-                result = await ns.generate_briefing(timeline, **narrative_kwargs)
-                col_text = "timeline_narrative_briefing"
-                col_at = "timeline_narrative_briefing_at"
-            else:
-                result = await ns.generate_chronological_narrative(timeline, **narrative_kwargs)
-                col_text = "timeline_narrative_chronological"
-                col_at = "timeline_narrative_chronological_at"
-        finally:
-            await ns.close()
+        context_bundle = await ContextBundleService().build_context_bundle(
+            storyline_id=storyline_id,
+            domain_key=domain_key,
+            query=retrieval_query or f"storyline {storyline_id}",
+        )
+    except Exception as hc_err:
+        logger.debug("timeline narrative context_bundle: %s", hc_err)
 
-        if not result.get("success"):
-            raise RuntimeError(result.get("error", "narrative_generation_failed"))
+    timeline["storyline_id"] = storyline_id
+    timeline["domain_key"] = domain_key
 
-        from api.shared.llm_text_sanitize import sanitize_on_persist
+    from services.narrative_synthesis_service import NarrativeSynthesisService
 
-        raw_text = (result.get("narrative") or result.get("briefing") or "").strip()
-        text = sanitize_on_persist(raw_text, "narrative")
-        now = datetime.now(timezone.utc)
+    ns = NarrativeSynthesisService()
+    try:
+        narrative_kwargs = {
+            "context_bundle": context_bundle,
+            "storyline_id": storyline_id,
+            "domain_key": domain_key,
+            "retrieval_query": retrieval_query or None,
+        }
+        if mode == "briefing":
+            result = await ns.generate_briefing(timeline, **narrative_kwargs)
+            col_text = "timeline_narrative_briefing"
+            col_at = "timeline_narrative_briefing_at"
+        else:
+            result = await ns.generate_chronological_narrative(timeline, **narrative_kwargs)
+            col_text = "timeline_narrative_chronological"
+            col_at = "timeline_narrative_chronological_at"
+    finally:
+        await ns.close()
+
+    if not result.get("success"):
+        raise RuntimeError(result.get("error", "narrative_generation_failed"))
+
+    from api.shared.llm_text_sanitize import sanitize_on_persist
+
+    raw_text = (result.get("narrative") or result.get("briefing") or "").strip()
+    text = sanitize_on_persist(raw_text, "narrative")
+    now = datetime.now(timezone.utc)
+    conn = get_db_connection()
+    if not conn:
+        raise RuntimeError("no_db_connection")
+    try:
         with conn.cursor() as cur:
             cur.execute(
                 f"""
