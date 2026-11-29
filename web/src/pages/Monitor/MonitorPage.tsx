@@ -45,8 +45,10 @@ import { getDefaultDomainKey } from '@/utils/domainHelper';
 import { useShellStatus } from '@/contexts/ShellStatusContext';
 import { getGrafanaOpsUrl } from '@/config/grafanaConfig';
 
-/** Poll interval for live Monitor bits (overview + pulse together). */
+/** Overview / automation panels (light API). */
 const POLL_INTERVAL_MS = 15000;
+/** Pulse uses one full processing_progress snapshot (pending + runs + capacity); matches API cache TTL. */
+const PULSE_POLL_INTERVAL_MS = 90000;
 
 function timeAgo(iso: string): string {
   const d = new Date(iso);
@@ -115,6 +117,8 @@ type ProcessingPulsePhase = {
 type CapacityLedger = {
   budget_gpu_hours_per_day?: number;
   backlog_drain_hours?: number;
+  backlog_drain_hours_contracted?: number;
+  drain_scope?: string;
   backlog_vs_budget_ratio?: number | null;
   intake_articles_24h?: number;
   intake_demand_hours_per_day?: number;
@@ -133,7 +137,10 @@ type ProcessingPulseState = {
   data?: {
     generated_at_utc?: string;
     pending_metrics_included?: boolean;
+    pending_counts_as_of_utc?: string;
     pending_metrics_as_of_utc?: string;
+    generated_at_utc?: string;
+    pending_metrics_merge_error?: string | null;
     phase_dashboard?: ProcessingPulsePhase[];
     phases?: ProcessingPulsePhase[];
     backlog_measurement?: {
@@ -200,56 +207,18 @@ function formatCapacityLedgerChip(ledger: CapacityLedger | null | undefined): {
     label,
     underwater: ledger.underwater === true,
     title: top
-      ? `Top backlog drain: ${top}. Order-of-magnitude desk GPU hours.`
-      : 'Order-of-magnitude desk GPU hours vs CAPACITY_GPU_HOURS_PER_DAY.',
+      ? `Drain summed from Pulse phase table (runs×duration). Top: ${top}. Contracted LLM subset also in API as backlog_drain_hours_contracted.`
+      : 'Drain hours sum Pulse table runs×duration vs CAPACITY_GPU_HOURS_PER_DAY intake budget.',
   };
 }
 
-/** Keep backlog_metrics columns when a fast-path poll refreshes throughput/run counts. */
-function mergeProcessingPulseWithCachedPending(
-  fast: ProcessingPulseState,
-  cached: ProcessingPulseState | null
-): ProcessingPulseState {
-  if (!fast?.data) return fast;
-  if (fast.data.pending_metrics_included) return fast;
-  if (!cached?.data?.pending_metrics_included) return fast;
-
-  const cachedPhases = cached.data.phase_dashboard ?? cached.data.phases ?? [];
-  const cachedByPhase = new Map(
-    cachedPhases
-      .filter(p => typeof p.phase_name === 'string' && p.phase_name.length > 0)
-      .map(p => [p.phase_name as string, p])
+function pulseSnapshotAsOf(data: ProcessingPulseState['data']): string | undefined {
+  if (!data) return undefined;
+  return (
+    data.pending_counts_as_of_utc ??
+    data.pending_metrics_as_of_utc ??
+    data.generated_at_utc
   );
-  if (cachedByPhase.size === 0) return fast;
-
-  const fastPhases = fast.data.phase_dashboard ?? fast.data.phases ?? [];
-  const mergedPhases = fastPhases.map(p => {
-    const name = p.phase_name;
-    if (!name) return p;
-    const c = cachedByPhase.get(name);
-    if (!c) return p;
-    return {
-      ...p,
-      pending_records: c.pending_records,
-      estimated_batch_per_run: c.estimated_batch_per_run,
-      batches_to_drain: c.batches_to_drain,
-      pending_value_tiers: c.pending_value_tiers ?? p.pending_value_tiers,
-    };
-  });
-
-  return {
-    ...fast,
-    data: {
-      ...fast.data,
-      phase_dashboard: mergedPhases,
-      phases: mergedPhases,
-      backlog_measurement:
-        cached.data.backlog_measurement ?? fast.data.backlog_measurement,
-      pending_metrics_included: true,
-      pending_metrics_as_of_utc:
-        cached.data.pending_metrics_as_of_utc ?? cached.data.generated_at_utc,
-    },
-  };
 }
 
 export default function MonitorPage() {
@@ -320,7 +289,7 @@ export default function MonitorPage() {
     seconds_since_last_user_request?: number | null;
     yield_window_seconds?: number;
   } | null>(null);
-  const [pendingMetricsLoading, setPendingMetricsLoading] = useState(false);
+  const [pulseLoading, setPulseLoading] = useState(true);
 
   const refreshOverview = useCallback(async () => {
     const ov = await apiService.getMonitoringOverview();
@@ -328,10 +297,27 @@ export default function MonitorPage() {
     return ov;
   }, []);
 
+  const refreshProcessingPulse = useCallback(async () => {
+    try {
+      const pulse = (await apiService.getProcessingProgress({
+        includePendingMetrics: true,
+      })) as ProcessingPulseState | null;
+      if (pulse?.success && pulse.data?.pending_metrics_included) {
+        setProcessingPulse(pulse);
+      } else if (pulse && !pulse.success) {
+        setProcessingPulse(pulse);
+      }
+      return pulse;
+    } catch {
+      return null;
+    } finally {
+      setPulseLoading(false);
+    }
+  }, []);
+
   const refreshHeavyPanels = useCallback(async () => {
     const results = await Promise.allSettled([
       apiService.getPipelineStatus(),
-      apiService.getProcessingProgress({ includePendingMetrics: false }),
       apiService.getAutomationStatus().catch(() => null),
       apiService.getHealth().catch(() => null),
     ]);
@@ -346,19 +332,8 @@ export default function MonitorPage() {
       results[0].status === 'fulfilled'
         ? results[0].value
         : settledErr(results[0], 'pipeline_status');
-    const pulse =
-      results[1].status === 'fulfilled'
-        ? results[1].value
-        : settledErr(results[1], 'processing_progress');
-    const autoEnvelope = results[2].status === 'fulfilled' ? results[2].value : null;
+    const autoEnvelope = results[1].status === 'fulfilled' ? results[1].value : null;
     setPipeline(pipe ?? null);
-    if (pulse && typeof pulse === 'object' && 'success' in pulse) {
-      setProcessingPulse(prev =>
-        mergeProcessingPulseWithCachedPending(pulse as ProcessingPulseState, prev)
-      );
-    } else {
-      setProcessingPulse(pulse ?? null);
-    }
     const autoData = (
       autoEnvelope as {
         data?: {
@@ -405,7 +380,7 @@ export default function MonitorPage() {
       }
     }
     const healthEnvelope =
-      results[3]?.status === 'fulfilled' ? results[3].value : null;
+      results[2]?.status === 'fulfilled' ? results[2].value : null;
     const shedding = (
       healthEnvelope as {
         circuit_breakers?: { ollama_shedding?: string[] };
@@ -414,37 +389,18 @@ export default function MonitorPage() {
     setOllamaShedding(Array.isArray(shedding) ? shedding : []);
   }, []);
 
-  const fetchPendingMetrics = useCallback(async () => {
-    setPendingMetricsLoading(true);
-    try {
-      const pulse = await apiService.getProcessingProgress({
-        includePendingMetrics: true,
-      });
-      if (pulse?.success && pulse.data) {
-        setProcessingPulse({
-          ...pulse,
-          data: {
-            ...pulse.data,
-            pending_metrics_as_of_utc: pulse.data.generated_at_utc,
-          },
-        });
-      }
-    } catch {
-      /* getProcessingProgress returns { success: false } on failure */
-    } finally {
-      setPendingMetricsLoading(false);
-    }
-  }, []);
-
   const refreshMonitor = useCallback(async () => {
-    await refreshOverview();
-    void refreshHeavyPanels();
-  }, [refreshOverview, refreshHeavyPanels]);
+    await Promise.all([
+      refreshOverview(),
+      refreshHeavyPanels(),
+      refreshProcessingPulse(),
+    ]);
+  }, [refreshOverview, refreshHeavyPanels, refreshProcessingPulse]);
 
   useEffect(() => {
     let cancelled = false;
     let pollTimeoutId: ReturnType<typeof setTimeout> | null = null;
-    let pollTick = 0;
+    let pulseTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
     void (async () => {
       setInitialLoad(true);
@@ -454,8 +410,8 @@ export default function MonitorPage() {
           if (!cancelled) setInitialLoad(false);
         });
         void refreshHeavyPanels();
+        void refreshProcessingPulse();
         await overviewPromise;
-        if (!cancelled) void fetchPendingMetrics();
       } catch (e) {
         if (!cancelled) setError((e as Error).message);
       } finally {
@@ -463,30 +419,39 @@ export default function MonitorPage() {
       }
       if (cancelled) return;
 
-      const schedulePoll = () => {
+      const scheduleOverviewPoll = () => {
         pollTimeoutId = setTimeout(() => {
           void (async () => {
             if (cancelled) return;
             try {
               await refreshOverview();
               void refreshHeavyPanels();
-              pollTick += 1;
-              if (pollTick % 4 === 0) void fetchPendingMetrics();
             } catch {
               /* monitoring APIs usually return { success: false }; guard anyway */
             }
-            if (!cancelled) schedulePoll();
+            if (!cancelled) scheduleOverviewPoll();
           })();
         }, POLL_INTERVAL_MS);
       };
-      schedulePoll();
+      const schedulePulsePoll = () => {
+        pulseTimeoutId = setTimeout(() => {
+          void (async () => {
+            if (cancelled) return;
+            void refreshProcessingPulse();
+            if (!cancelled) schedulePulsePoll();
+          })();
+        }, PULSE_POLL_INTERVAL_MS);
+      };
+      scheduleOverviewPoll();
+      schedulePulsePoll();
     })();
 
     return () => {
       cancelled = true;
       if (pollTimeoutId !== null) clearTimeout(pollTimeoutId);
+      if (pulseTimeoutId !== null) clearTimeout(pulseTimeoutId);
     };
-  }, [refreshOverview, refreshHeavyPanels, fetchPendingMetrics]);
+  }, [refreshOverview, refreshHeavyPanels, refreshProcessingPulse]);
 
   const handleTriggerPhase = async () => {
     if (!triggerPhaseName || !apiService.triggerPhase) return;
@@ -510,10 +475,7 @@ export default function MonitorPage() {
         setTriggerPhaseName('');
         void refreshMonitor();
         setTimeout(() => void refreshMonitor(), 2500);
-        setTimeout(() => {
-          void refreshMonitor();
-          void fetchPendingMetrics();
-        }, 6000);
+        setTimeout(() => void refreshMonitor(), 6000);
       } else {
         setTriggerResult({
           success: false,
@@ -1120,31 +1082,30 @@ export default function MonitorPage() {
       </Typography>
       <Card variant='outlined' sx={{ mb: 3 }}>
         <CardContent sx={{ py: 1.5 }}>
-          {processingPulse?.success && processingPulse.data ? (
+          {pulseLoading && !processingPulse?.data?.pending_metrics_included ? (
+            <Stack spacing={1}>
+              <Skeleton variant='text' width='40%' />
+              <Skeleton variant='rectangular' height={220} />
+            </Stack>
+          ) : processingPulse?.success && processingPulse.data ? (
             <Box>
-              {processingPulse.data.pending_metrics_included === false && (
-                <Alert severity='info' sx={{ py: 0.5, mb: 1.5 }}>
-                  {pendingMetricsLoading ? (
-                    <>Loading unprocessed row counts…</>
-                  ) : (
-                    <>
-                      Queue depths load in the background (~every minute). Run
-                      counts still refresh every 15s.
-                    </>
-                  )}
+              {processingPulse.data.pending_metrics_merge_error && (
+                <Alert severity='warning' sx={{ py: 0.5, mb: 1.5 }}>
+                  Pending snapshot note:{' '}
+                  {processingPulse.data.pending_metrics_merge_error}
                 </Alert>
               )}
-              {processingPulse.data.pending_metrics_as_of_utc && (
+              {pulseSnapshotAsOf(processingPulse.data) && (
                 <Typography
                   variant='caption'
                   color='text.secondary'
                   display='block'
                   sx={{ mb: 1 }}
                 >
-                  Queues as of{' '}
-                  {shortLocalDateTime(
-                    processingPulse.data.pending_metrics_as_of_utc
-                  )}
+                  Pulse snapshot{' '}
+                  {shortLocalDateTime(pulseSnapshotAsOf(processingPulse.data)!)}
+                  {' · '}
+                  queues, runs, and capacity from one response
                 </Typography>
               )}
               {capacityChip && (

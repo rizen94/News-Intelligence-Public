@@ -41,3 +41,30 @@ def test_capacity_ledger_shape_without_db_pending():
     assert "intake_demand_hours_per_day" in ledger
     assert isinstance(ledger["by_phase_backlog"], list)
     assert ledger["backlog_drain_hours"] >= 0
+
+
+def test_capacity_ledger_aligns_with_phase_dashboard_runs():
+    from services.capacity_ledger_service import compute_capacity_ledger
+
+    dashboard = [
+        {
+            "phase_name": "metadata_enrichment",
+            "pending_records": 270,
+            "estimated_batch_per_run": 15,
+            "batches_to_drain": 18,
+            "avg_duration_sec_24h": None,
+        },
+        {
+            "phase_name": "storyline_assembly",
+            "pending_records": 90,
+            "estimated_batch_per_run": 1,
+            "batches_to_drain": 90,
+            "avg_duration_sec_24h": 900.0,
+        },
+    ]
+    ledger = compute_capacity_ledger(pending={}, phase_dashboard=dashboard)
+    assert ledger["drain_scope"] == "phase_dashboard"
+    assert ledger["table_runs_to_drain_total"] == 108
+    # 18 * 180s + 90 * 900s
+    expected = (18 * 180.0 + 90 * 900.0) / 3600.0
+    assert abs(float(ledger["backlog_drain_hours"]) - expected) < 0.02

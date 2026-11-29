@@ -181,12 +181,11 @@ export const monitoringApi = {
   },
 
   /**
-   * Processing pulse (throughput + phase run history). Pending row counts are optional: when false,
-   * skips heavy backlog_metrics queries (avoids nginx/proxy "Network Error" under load). Use
-   * backlog_status for full queue ETAs, or pass includePendingMetrics true when proxy timeouts allow.
+   * Processing pulse — one snapshot: phase run history, pending queues, value tiers, capacity ledger.
+   * Monitor always uses includePendingMetrics true. Lightweight polls (Admin) may pass false.
    */
   async getProcessingProgress(options?: { includePendingMetrics?: boolean }) {
-    const includePendingMetrics = options?.includePendingMetrics === true;
+    const includePendingMetrics = options?.includePendingMetrics !== false;
     try {
       const response = await getApi().get(
         '/api/system_monitoring/processing_progress',

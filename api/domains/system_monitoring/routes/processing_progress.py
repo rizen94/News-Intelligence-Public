@@ -479,6 +479,8 @@ def compute_processing_progress_response(
     pending_m: dict[str, int] = {}
     backlog_m: dict[str, int] = {}
     pending_metrics_merge_error: str | None = None
+    pending_counts_as_of_utc: str | None = None
+    pending_metrics_included = False
 
     def _fallback_batch(_: str) -> int:
         return 1
@@ -492,11 +494,10 @@ def compute_processing_progress_response(
         logger.debug("processing_progress batch size helper: %s", e)
 
     if pending_metrics:
-        # Pre-check pool pressure BEFORE acquiring any connections.  The pending/backlog
-        # section fires ~42 COUNT queries per call (two calls × phase keys).  If the UI pool
-        # is already under load, skip this block entirely to avoid adding waiters behind other
-        # blocking requests — dimension/phase data still useful for the Monitor page.
-        _skip_metrics = False
+        # One snapshot for Pulse: pending, batches_to_drain, value tiers, and capacity ledger
+        # must share the same pending_m. Under UI pool pressure, use in-process cache only
+        # (never zero-fill queues to merge with a separate "full" poll later).
+        _skip_refresh = False
         try:
             from api.shared.database import get_db_pool_snapshot
 
@@ -505,23 +506,32 @@ def compute_processing_progress_response(
             ui_pressure = float(ui_snap.get("pressure", 0.0))
             ui_waiters = int(ui_snap.get("waiters", 0))
             if ui_waiters > 0 or ui_pressure >= 0.7:
-                _skip_metrics = True
+                _skip_refresh = True
         except Exception:
-            # If pre-check fails, allow metrics to try — worst case they timeout
             pass
 
-        if not _skip_metrics:
-            _metrics_deadline = time.monotonic() + 8.0
+        try:
+            from services.backlog_metrics import (
+                BACKLOG_CACHE_TTL,
+                get_all_backlog_counts,
+                get_all_pending_counts,
+                get_pending_counts_cache_meta,
+                peek_pending_counts_cache,
+            )
 
-            try:
-                from services.backlog_metrics import (
-                    BACKLOG_CACHE_TTL,
-                    get_all_backlog_counts,
-                    get_all_pending_counts,
-                )
-
-                pending_m: dict[str, int] = {}
-                backlog_m: dict[str, int] = {}
+            if _skip_refresh:
+                pending_m, backlog_m, pending_counts_as_of_utc = peek_pending_counts_cache()
+                if pending_m:
+                    pending_metrics_included = True
+                    pending_metrics_merge_error = (
+                        pending_metrics_merge_error or "ui_pool_pressure: stale cache only"
+                    )
+                else:
+                    pending_metrics_merge_error = (
+                        pending_metrics_merge_error or "ui_pool_pressure: pending cache empty"
+                    )
+            else:
+                _metrics_deadline = time.monotonic() + 8.0
                 if time.monotonic() < _metrics_deadline:
                     try:
                         pending_m = {
@@ -554,8 +564,13 @@ def compute_processing_progress_response(
                             pending_metrics_merge_error or ""
                         ) + f"backlog_counts: {inner_e};" if pending_metrics_merge_error else f"backlog_counts: {inner_e}"
 
-            except ImportError as e:
-                logger.debug("processing_progress backlog_metrics unavailable: %s", e)
+                if pending_m:
+                    pending_metrics_included = True
+                    meta = get_pending_counts_cache_meta()
+                    pending_counts_as_of_utc = meta.get("as_of_utc") or pending_counts_as_of_utc
+
+        except ImportError as e:
+            logger.debug("processing_progress backlog_metrics unavailable: %s", e)
 
 
     def _phase_merge_sort_key(n: str) -> tuple:
@@ -691,7 +706,8 @@ def compute_processing_progress_response(
                     row["pending_value_tiers"] = tiers_by[pname]
             try:
                 backlog_measurement["capacity_ledger"] = compute_capacity_ledger(
-                    pending=pending_m if pending_m else None
+                    pending=pending_m if pending_m else None,
+                    phase_dashboard=phase_dashboard,
                 )
             except Exception as le:
                 logger.debug("processing_progress capacity_ledger: %s", le)
@@ -712,7 +728,9 @@ def compute_processing_progress_response(
         "data": {
             "generated_at_utc": now_iso,
             "workload_window_days_note": _BACKLOG_WORKLOAD_WINDOW_DAYS,
-            "pending_metrics_included": pending_metrics,
+            "pending_metrics_included": pending_metrics_included if pending_metrics else False,
+            "pending_counts_as_of_utc": pending_counts_as_of_utc,
+            "pending_metrics_as_of_utc": pending_counts_as_of_utc,
             "pending_metrics_merge_error": pending_metrics_merge_error,
             "operator_metrics": operator_metrics,
             "backlog_measurement": backlog_measurement,
