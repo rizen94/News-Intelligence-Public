@@ -127,14 +127,40 @@ def build_article_intelligence_surface(
 ) -> dict[str, Any]:
     """Bundle for GET /api/reader/articles/{id}/intelligence."""
     domain_key = validate_domain(domain_key)
+    schema = resolve_domain_schema(domain_key)
     entities = list_article_entities(domain_key, article_id)
     ctx = article_intelligence_context(domain_key, article_id)
+    enrichment_status: str | None = None
+    in_storyline = False
+    try:
+        with get_ui_db_connection_context() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""
+                    SELECT a.enrichment_status,
+                           EXISTS (
+                               SELECT 1 FROM {schema}.storyline_articles sa
+                               WHERE sa.article_id = a.id
+                           )
+                    FROM {schema}.articles a
+                    WHERE a.id = %s
+                    """,
+                    (int(article_id),),
+                )
+                row = cur.fetchone()
+                if row:
+                    enrichment_status = (row[0] or None) if row[0] is not None else None
+                    in_storyline = bool(row[1])
+    except Exception as exc:
+        logger.debug("intelligence_surface article meta %s/%s: %s", domain_key, article_id, exc)
     return {
         "domain": domain_key,
         "article_id": int(article_id),
         "entities": entities,
         "entity_count": len(entities),
         "context": ctx,
+        "enrichment_status": enrichment_status,
+        "in_storyline": in_storyline,
     }
 
 

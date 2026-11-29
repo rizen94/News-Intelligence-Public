@@ -8,7 +8,7 @@
 
 **Code/migrations:** `.clinerules/workflow.md`.
 
-**Product pipeline (RSS → reader):** `docs/GOLDEN_RSS_TO_READER.md` + skill `.clinerules/skills/ni-golden-trace/SKILL.md` — **required** for feed/brief/RSS fixes; no “done” without a golden `article_id` trace (Cursor rule: `.cursor/rules/ni-golden-trace-root-cause.mdc`).
+**Product pipeline (RSS → reader):** `docs/GOLDEN_RSS_TO_READER.md` + skill `.clinerules/skills/ni-golden-trace/SKILL.md` — **required** for feed/brief/RSS fixes; no “done” without a golden `article_id` trace (Cursor rule: `.cursor/rules/ni-golden-trace-root-cause.mdc`). Short RSS stubs (`enrichment_status=complete`, body &lt; 500 chars) are **awareness** items — see `docs/PIPELINE_INGESTION_AND_PROCESS_METHODOLOGY.md` § Reader spine vs awareness.
 
 **Database golden path:** `docs/GOLDEN_PATH_DATABASE.md` + `docs/SCHEMA_MISMATCH_REMEDIATION.md` + skill `ni-db-golden-path` — domain data in `{schema}.articles` / `{schema}.storylines`, not `public.*` stubs; suggestions in `public.storyline_article_suggestions` only.
 

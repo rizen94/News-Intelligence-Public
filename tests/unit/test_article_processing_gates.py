@@ -13,6 +13,7 @@ import shared.article_processing_gates as gates  # noqa: E402
 from shared.article_processing_gates import (  # noqa: E402
     article_eligible_for_context,
     article_eligible_for_ml,
+    article_spine_work_expected,
     finalize_rss_enrichment_after_inline,
     rss_item_passes_ingest_gates,
     sql_context_sync_article_ready,
@@ -36,6 +37,8 @@ def strict_cutoff_jan_2026(monkeypatch):
 
 def test_ml_requires_enriched_or_legacy_long(no_strict_cutoff):
     assert article_eligible_for_ml("x" * 101, "enriched") is True
+    assert article_eligible_for_ml("x" * 226, "complete") is False
+    assert article_eligible_for_ml("x" * 500, "complete") is True
     assert article_eligible_for_ml("x" * 500, None) is True
     assert article_eligible_for_ml("x" * 200, None) is False
     assert article_eligible_for_ml("x" * 200, "failed") is False
@@ -45,8 +48,21 @@ def test_ml_strict_requires_enriched(strict_cutoff_jan_2026):
     new = datetime(2026, 6, 1, tzinfo=timezone.utc)
     assert article_eligible_for_ml("x" * 500, None, created_at=new) is False
     assert article_eligible_for_ml("x" * 500, "enriched", created_at=new) is True
+    assert article_eligible_for_ml("x" * 226, "complete", created_at=new) is False
     old = datetime(2025, 1, 1, tzinfo=timezone.utc)
     assert article_eligible_for_ml("x" * 500, None, created_at=old) is True
+
+
+def test_spine_work_expected_uses_existing_status_and_length():
+    assert article_spine_work_expected("x" * 200, "complete") is False
+    assert article_spine_work_expected("x" * 500, "complete") is True
+    assert article_spine_work_expected("x" * 500, "enriched") is True
+    assert article_spine_work_expected("x" * 200, "complete", in_storyline=True) is True
+
+
+def test_context_rejects_short_complete(no_strict_cutoff):
+    assert article_eligible_for_context("x" * 200, "complete") is False
+    assert article_eligible_for_context("x" * 500, "complete") is True
 
 
 def test_context_allows_terminal_or_long(no_strict_cutoff):

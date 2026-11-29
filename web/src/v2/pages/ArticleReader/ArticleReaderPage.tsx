@@ -20,6 +20,7 @@ import {
   stripReaderMdMarkers,
 } from '../../../utils/sanitizeSnippet';
 import { isValidDomain } from '../../../utils/domainHelper';
+import { articleSpineWorkExpected } from '../../../utils/articleSpineExpectation';
 
 const THIN_ARTICLE_CHARS = 360;
 
@@ -34,6 +35,8 @@ type ArticleRow = {
   source_domain?: string;
   published_at?: string | null;
   created_at?: string | null;
+  enrichment_status?: string | null;
+  quality_tier?: number | null;
 };
 
 function ReaderMarkdown({ source }: { source: string }) {
@@ -106,6 +109,16 @@ export default function ArticleReaderPage() {
 
   useEffect(() => {
     if (!article?.id || !article.url || enrichTried.current) return;
+  if (
+    !articleSpineWorkExpected({
+      content: article.content,
+      summary: article.summary,
+      enrichmentStatus: article.enrichment_status,
+      inStoryline: spine?.in_storyline,
+    })
+  ) {
+    return;
+  }
     const rawLen = Math.max(
       (article.content || '').length,
       (article.summary || '').length
@@ -143,7 +156,7 @@ export default function ArticleReaderPage() {
     return () => {
       cancelled = true;
     };
-  }, [article, domain]);
+  }, [article, domain, spine?.in_storyline]);
 
   const title = stripReaderMdMarkers(article?.title || '').trim() || 'Untitled';
   const summary = prepareArticleReaderText(article?.summary || '', title);
@@ -216,7 +229,7 @@ export default function ArticleReaderPage() {
             ) : (
               <ReaderMarkdown source={excerpt} />
             )}
-            {isThinExcerpt && enrichNote ? (
+            {isThinExcerpt ? (
               <p
                 style={{
                   fontSize: '0.85rem',
@@ -224,7 +237,8 @@ export default function ArticleReaderPage() {
                   marginTop: '0.75rem',
                 }}
               >
-                {enrichNote}
+                {enrichNote ||
+                  'Awareness item: headline and feed excerpt only — not on the narrative spine. Open the source for the full story or image.'}
               </p>
             ) : null}
           </section>
@@ -252,8 +266,28 @@ export default function ArticleReaderPage() {
         {article && !error ? (
           <section style={{ marginTop: '2rem' }}>
             <hr className='v2-section-rule' />
-            <h2 className='v2-section-label'>Intelligence spine</h2>
-            <ArticleIntelligencePanel data={spine} domain={domain} />
+            <h2 className='v2-section-label'>
+              {articleSpineWorkExpected({
+                content: article.content,
+                summary: article.summary,
+                enrichmentStatus:
+                  article.enrichment_status ?? spine?.enrichment_status,
+                inStoryline: spine?.in_storyline,
+              })
+                ? 'Intelligence spine'
+                : 'At a glance'}
+            </h2>
+            <ArticleIntelligencePanel
+              data={spine}
+              domain={domain}
+              spineExpected={articleSpineWorkExpected({
+                content: article.content,
+                summary: article.summary,
+                enrichmentStatus:
+                  article.enrichment_status ?? spine?.enrichment_status,
+                inStoryline: spine?.in_storyline,
+              })}
+            />
           </section>
         ) : null}
       </article>

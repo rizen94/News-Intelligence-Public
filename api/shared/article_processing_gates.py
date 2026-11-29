@@ -20,7 +20,10 @@ import os
 from datetime import datetime, timezone
 from api.config.runtime import env_bool, env_float, env_int, env_pop, env_set, env_setdefault, env_str
 from api.shared.pipeline_state_constants import (
-    ARTICLE_ENRICHED, ARTICLE_FAILED, ARTICLE_INACCESSIBLE,
+    ARTICLE_ENRICHED,
+    ARTICLE_FAILED,
+    ARTICLE_INACCESSIBLE,
+    ARTICLE_RSS_COMPLETE,
 )
 
 # Canonical status values — imported api.shared.pipeline_state_constants
@@ -32,12 +35,17 @@ _AI = ARTICLE_INACCESSIBLE
 _SQL_ENRICHED = f"'{_ART}'"   # 'enriched'
 _SQL_FAILED   = f"'{_AF}'"    # 'failed'
 _SQL_INACCESS = f"'{_AI}'"    # 'inaccessible'
-_SQL_ANY_TERM = f"({_SQL_ENRICHED}, {_SQL_FAILED}, {_SQL_INACCESS})"  # ('enriched', 'failed', 'inaccessible')
+_SQL_COMPLETE = f"'{ARTICLE_RSS_COMPLETE}'"
+_SQL_ANY_TERM = (
+    f"({_SQL_ENRICHED}, {_SQL_COMPLETE}, {_SQL_FAILED}, {_SQL_INACCESS})"
+)  # terminal body-ready + failures
 
 # Match RSS inline rule: substantial body without a separate fetch (legacy path)
 SUBSTANTIAL_CONTENT_LENGTH = 500
 MIN_CONTENT_LENGTH_ML = 100
 MIN_CONTENT_LENGTH_CONTEXT = 100
+# Reader + ingest: below this, treat as awareness-tier (headline/excerpt only, no spine SLA).
+READER_AWARENESS_MAX_CHARS = 360
 
 
 def strict_enrichment_cutoff_utc() -> datetime | None:
@@ -80,7 +88,9 @@ def _legacy_ml_inner(table_alias: str) -> str:
     return f"""{a}content IS NOT NULL
       AND LENGTH({a}content) > {MIN_CONTENT_LENGTH_ML}
       AND (
-        {a}enrichment_status = {_SQL_ENRICHED}
+        COALESCE({a}enrichment_status, '') = {_SQL_ENRICHED}
+        OR (COALESCE({a}enrichment_status, '') = {_SQL_COMPLETE}
+            AND LENGTH({a}content) >= {SUBSTANTIAL_CONTENT_LENGTH})
         OR ({a}enrichment_status IS NULL AND LENGTH({a}content) >= {SUBSTANTIAL_CONTENT_LENGTH})
       )"""
 
@@ -89,20 +99,39 @@ def _strict_ml_inner(table_alias: str) -> str:
     a = f"{table_alias}." if table_alias else ""
     return f"""{a}content IS NOT NULL
       AND LENGTH({a}content) > {MIN_CONTENT_LENGTH_ML}
-      AND {a}enrichment_status = {_SQL_ENRICHED}"""
+      AND (
+        COALESCE({a}enrichment_status, '') = {_SQL_ENRICHED}
+        OR (COALESCE({a}enrichment_status, '') = {_SQL_COMPLETE}
+            AND LENGTH({a}content) >= {SUBSTANTIAL_CONTENT_LENGTH})
+      )"""
 
 
 def _legacy_context_inner(alias: str) -> str:
     return f"""LENGTH(COALESCE({alias}.content, '')) > {MIN_CONTENT_LENGTH_CONTEXT}
       AND (
         LENGTH(COALESCE({alias}.content, '')) >= {SUBSTANTIAL_CONTENT_LENGTH}
-        OR COALESCE({alias}.enrichment_status, '') IN {_SQL_ANY_TERM}
+        OR COALESCE({alias}.enrichment_status, '') IN ({_SQL_ENRICHED}, {_SQL_FAILED}, {_SQL_INACCESS})
+        OR (COALESCE({alias}.enrichment_status, '') = {_SQL_COMPLETE}
+            AND LENGTH(COALESCE({alias}.content, '')) >= {SUBSTANTIAL_CONTENT_LENGTH})
       )"""
 
 
 def _strict_context_inner(alias: str) -> str:
     return f"""LENGTH(COALESCE({alias}.content, '')) > {MIN_CONTENT_LENGTH_CONTEXT}
-      AND COALESCE({alias}.enrichment_status, '') IN {_SQL_ANY_TERM}"""
+      AND (
+        COALESCE({alias}.enrichment_status, '') IN ({_SQL_ENRICHED}, {_SQL_FAILED}, {_SQL_INACCESS})
+        OR (COALESCE({alias}.enrichment_status, '') = {_SQL_COMPLETE}
+            AND LENGTH(COALESCE({alias}.content, '')) >= {SUBSTANTIAL_CONTENT_LENGTH})
+      )"""
+
+
+def sql_exclude_short_rss_complete(table_alias: str = "a") -> str:
+    """Exclude RSS ``complete`` stubs under substantial length (awareness-tier; no spine work)."""
+    a = f"{table_alias}." if table_alias else ""
+    return f"""NOT (
+      LENGTH(COALESCE({a}content, '')) < {SUBSTANTIAL_CONTENT_LENGTH}
+      AND COALESCE({a}enrichment_status, '') = {_SQL_COMPLETE}
+    )"""
 
 
 def sql_ml_ready_and_content_bounds(table_alias: str = "") -> str:
@@ -144,10 +173,11 @@ def article_eligible_for_ml(
     if len(c) <= MIN_CONTENT_LENGTH_ML:
         return False
     es = (enrichment_status or "").strip()
+    if es == ARTICLE_RSS_COMPLETE and len(c) < SUBSTANTIAL_CONTENT_LENGTH:
+        return False
     if strict_enrichment_applies(created_at):
-        return es == "enriched"
-    if es == _ART:
-
+        return es in (_ART, ARTICLE_RSS_COMPLETE)
+    if es in (_ART, ARTICLE_RSS_COMPLETE):
         return True
     if es == "" and len(c) >= SUBSTANTIAL_CONTENT_LENGTH:
         return True
@@ -168,12 +198,14 @@ def article_eligible_for_context(
     if len(c) <= MIN_CONTENT_LENGTH_CONTEXT:
         return False
     es = (enrichment_status or "").strip()
+    if es == ARTICLE_RSS_COMPLETE and len(c) < SUBSTANTIAL_CONTENT_LENGTH:
+        return False
     if strict_enrichment_applies(created_at):
-        return es in (_ART, _AF, _AI)
+        return es in (_ART, ARTICLE_RSS_COMPLETE, _AF, _AI)
 
     if len(c) >= SUBSTANTIAL_CONTENT_LENGTH:
         return True
-    if es in ("enriched", "failed", "inaccessible"):
+    if es in ("enriched", ARTICLE_RSS_COMPLETE, "failed", "inaccessible"):
         return True
     return False
 
@@ -205,6 +237,22 @@ def finalize_rss_enrichment_after_inline(
         return "enriched", 0
     # Short body and no trafilatura attempt (e.g. missing URL) — match historical default
     return "enriched", 0
+
+
+def article_spine_work_expected(
+    content: str | None,
+    enrichment_status: str | None,
+    *,
+    in_storyline: bool = False,
+    created_at: datetime | None = None,
+) -> bool:
+    """
+    Whether downstream spine phases (ML, context, entity) are expected — uses existing
+  ``content`` length, ``enrichment_status``, and storyline membership only.
+    """
+    if in_storyline:
+        return True
+    return article_eligible_for_ml(content, enrichment_status, created_at=created_at)
 
 
 def rss_item_passes_ingest_gates(

@@ -121,17 +121,29 @@ function ContextList({
 export function ArticleIntelligencePanel({
   data,
   domain,
+  spineExpected = true,
 }: {
   data: ReaderArticleIntelligence | null;
   domain: string;
+  spineExpected?: boolean;
 }) {
   if (!data) return null;
   const hasEntities = (data.entities?.length || 0) > 0;
   const ctx = data.context;
   if (!hasEntities && !ctx) {
+    if (!spineExpected) {
+      return (
+        <p className='v2-empty' style={{ fontSize: '0.9rem' }}>
+          Brief item — listed so you know it happened. We do not run narrative spine
+          or follow-up research on this type; use the original source for the full
+          piece (image, cartoon, or paywalled body).
+        </p>
+      );
+    }
     return (
       <p className='v2-empty' style={{ fontSize: '0.9rem' }}>
-        No extracted entities or stored context yet for this article.
+        Spine data is still being built, or this article did not qualify for deep
+        extraction yet.
       </p>
     );
   }

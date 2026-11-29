@@ -820,7 +820,9 @@ def _count_entity_extraction_pending() -> int:
         pass_sql = f" AND ({sql_article_pass_null('entity_extraction', 'a')}) "
     try:
         from api.shared.article_signal_gate import sql_article_signal_full_lane_and
+        from api.shared.article_processing_gates import sql_exclude_short_rss_complete
 
+        short_complete = sql_exclude_short_rss_complete("a")
         for schema in get_pipeline_schema_names_active():
             sig = sql_article_signal_full_lane_and("a", schema)
             with conn.cursor() as cur:
@@ -840,6 +842,7 @@ def _count_entity_extraction_pending() -> int:
                               'enriched', 'failed', 'inaccessible'
                           )
                       )
+                      AND {short_complete}
                       {pass_sql}
                       {sig}
                     """

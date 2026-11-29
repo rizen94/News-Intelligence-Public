@@ -26,6 +26,8 @@ from api.shared.domain_registry import (
     resolve_domain_schema,
 )
 
+from api.shared.article_processing_gates import article_spine_work_expected
+
 from .expected_dates import extract_expected_dates
 
 logger = logging.getLogger(__name__)
@@ -910,7 +912,10 @@ def _fetch_raw_article_candidates(cur, schema: str, domain_key: str, since: date
                    FALSE AS is_mega_storyline,
                    COALESCE(a.created_at, %s) AS created_at,
                    '' AS story_kind,
-                   NULL::float AS quality_score,
+                   a.quality_score,
+                   a.quality_tier,
+                   a.enrichment_status,
+                   LENGTH(COALESCE(a.content, '')) AS content_length,
                    '' AS narrative_gate_phase
             FROM {schema}.articles a
             WHERE COALESCE(a.published_at, a.created_at) >= NOW() - %s::interval
@@ -954,6 +959,9 @@ def _fetch_raw_article_candidates(cur, schema: str, domain_key: str, since: date
             "created_at": _as_aware(row.get("created_at")) or now_utc,
             "story_kind": str(row.get("story_kind") or "").strip() or "",
             "quality_score": row.get("quality_score"),
+            "quality_tier": row.get("quality_tier"),
+            "enrichment_status": row.get("enrichment_status"),
+            "content_length": int(row.get("content_length") or 0),
             "narrative_gate_phase": str(row.get("narrative_gate_phase") or ""),
             "domain": domain_key,
             "_is_raw_article": True,
@@ -1256,6 +1264,14 @@ def classify_and_build_feeds(
         if include_news and is_news and not skip_news:
             if is_raw:
                 badges = ["Latest"]
+                clen = int(row.get("content_length") or len(str(dek or "")))
+                if not article_spine_work_expected(
+                    "x" * clen,
+                    row.get("enrichment_status"),
+                    in_storyline=False,
+                ):
+                    badges = ["Brief", *badges]
+                    rank_weight_val = (rank_weight_val or 0.0) * 0.4
                 article_href = f"/{domain}/articles/{sid}"
             else:
                 article_href = None
