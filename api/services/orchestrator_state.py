@@ -27,6 +27,16 @@ def _get_db_path() -> Path:
     return Path(ORCHESTRATOR_STATE_DB)
 
 
+def _open_db(*, row_factory: type | None = None) -> sqlite3.Connection:
+    """SQLite with WAL + busy timeout — avoids 'database is locked' under concurrent readers."""
+    conn = sqlite3.connect(str(_get_db_path()), timeout=5.0)
+    if row_factory is not None:
+        conn.row_factory = row_factory
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=5000")
+    return conn
+
+
 def _init_schema(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS _schema_meta (key TEXT PRIMARY KEY, value TEXT)")
     cur = conn.execute("SELECT value FROM _schema_meta WHERE key = 'schema_version'")
@@ -114,7 +124,7 @@ def _init_schema(conn: sqlite3.Connection) -> None:
 def get_controller_state() -> dict[str, Any]:
     """Load current controller state. Returns dict with current_cycle, last_collection_times, etc."""
     try:
-        conn = sqlite3.connect(str(_get_db_path()))
+        conn = _open_db()
         _init_schema(conn)
         cur = conn.execute("SELECT state_json FROM orchestrator_controller_state WHERE id = 1")
         row = cur.fetchone()
@@ -152,7 +162,7 @@ def save_controller_state(state: dict[str, Any]) -> bool:
     try:
         now = datetime.now(timezone.utc).isoformat()
         state["updated_at"] = now
-        conn = sqlite3.connect(str(_get_db_path()))
+        conn = _open_db()
         _init_schema(conn)
         conn.execute(
             """INSERT OR REPLACE INTO orchestrator_controller_state (id, state_json, updated_at)
@@ -170,7 +180,7 @@ def save_controller_state(state: dict[str, Any]) -> bool:
 def get_source_profile(source_id: str) -> dict[str, Any] | None:
     """Get profile for a source. Returns None if not found."""
     try:
-        conn = sqlite3.connect(str(_get_db_path()))
+        conn = _open_db()
         conn.row_factory = sqlite3.Row
         _init_schema(conn)
         cur = conn.execute(
@@ -208,7 +218,7 @@ def update_source_profile(
 ) -> bool:
     """Upsert source profile. Only provided fields are updated."""
     try:
-        conn = sqlite3.connect(str(_get_db_path()))
+        conn = _open_db()
         _init_schema(conn)
         now = datetime.now(timezone.utc).isoformat()
         existing = get_source_profile(source_id)
@@ -286,7 +296,7 @@ def append_decision_log(
     """Append a decision to history. Returns row id or 0 on failure."""
     try:
         now = datetime.now(timezone.utc).isoformat()
-        conn = sqlite3.connect(str(_get_db_path()))
+        conn = _open_db()
         _init_schema(conn)
         cur = conn.execute(
             """INSERT INTO orchestrator_decision_history
@@ -317,7 +327,7 @@ def get_decision_log(
 ) -> dict[str, Any]:
     """Paginated decision history. since = ISO timestamp to filter from."""
     try:
-        conn = sqlite3.connect(str(_get_db_path()))
+        conn = _open_db()
         conn.row_factory = sqlite3.Row
         _init_schema(conn)
         params: list[Any] = []
@@ -359,7 +369,7 @@ def get_decision_log(
 def record_performance_metric(metric_name: str, value: float) -> bool:
     """Record a performance metric snapshot."""
     try:
-        conn = sqlite3.connect(str(_get_db_path()))
+        conn = _open_db()
         _init_schema(conn)
         conn.execute(
             "INSERT INTO orchestrator_performance_metrics (metric_name, value) VALUES (?, ?)",
@@ -380,7 +390,7 @@ def record_resource_usage(
 ) -> bool:
     """Record resource usage snapshot."""
     try:
-        conn = sqlite3.connect(str(_get_db_path()))
+        conn = _open_db()
         _init_schema(conn)
         conn.execute(
             """INSERT INTO orchestrator_resource_usage (resource_type, usage, limit_value)
@@ -398,7 +408,7 @@ def record_resource_usage(
 def get_recent_metrics(metric_name: str | None = None, limit: int = 100) -> list[dict]:
     """Recent performance_metrics rows, optionally filtered by metric_name."""
     try:
-        conn = sqlite3.connect(str(_get_db_path()))
+        conn = _open_db()
         conn.row_factory = sqlite3.Row
         _init_schema(conn)
         if metric_name:
@@ -434,7 +444,7 @@ def get_recent_metrics(metric_name: str | None = None, limit: int = 100) -> list
 def get_recent_resource_usage(resource_type: str | None = None, limit: int = 100) -> list[dict]:
     """Recent resource_usage rows, optionally filtered by resource_type."""
     try:
-        conn = sqlite3.connect(str(_get_db_path()))
+        conn = _open_db()
         conn.row_factory = sqlite3.Row
         _init_schema(conn)
         if resource_type:
@@ -474,7 +484,7 @@ def save_learned_pattern(
 ) -> int:
     """Insert a learned pattern. Returns row id or 0."""
     try:
-        conn = sqlite3.connect(str(_get_db_path()))
+        conn = _open_db()
         _init_schema(conn)
         now = datetime.now(timezone.utc).isoformat()
         cur = conn.execute(
@@ -502,7 +512,7 @@ def get_learned_patterns(
 ) -> list[dict]:
     """List learned patterns, optionally filtered by pattern_type. Most recent first."""
     try:
-        conn = sqlite3.connect(str(_get_db_path()))
+        conn = _open_db()
         conn.row_factory = sqlite3.Row
         _init_schema(conn)
         if pattern_type:
@@ -538,7 +548,7 @@ def get_learned_patterns(
 def get_resource_usage_sum(resource_type: str, since_iso: str) -> float:
     """Sum of usage for resource_type where recorded_at >= since_iso (for daily/hourly budgets)."""
     try:
-        conn = sqlite3.connect(str(_get_db_path()))
+        conn = _open_db()
         _init_schema(conn)
         cur = conn.execute(
             """SELECT COALESCE(SUM(usage), 0) FROM orchestrator_resource_usage
@@ -556,7 +566,7 @@ def get_resource_usage_sum(resource_type: str, since_iso: str) -> float:
 def get_learned_pattern_counts_by_type() -> dict[str, int]:
     """Return counts of learned patterns per pattern_type for learning_stats."""
     try:
-        conn = sqlite3.connect(str(_get_db_path()))
+        conn = _open_db()
         _init_schema(conn)
         cur = conn.execute(
             "SELECT pattern_type, COUNT(*) FROM orchestrator_learned_patterns GROUP BY pattern_type"
