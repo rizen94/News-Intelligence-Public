@@ -13,7 +13,7 @@ from typing import Any
 
 import psutil
 from fastapi import APIRouter, BackgroundTasks, Body, HTTPException, Query, Request
-from api.shared.database import get_ui_db_connection
+from api.shared.database import get_monitoring_db_connection, get_ui_db_connection
 from api.shared.domain_registry import (
     get_active_domain_keys,
     get_pipeline_schema_names_active,
@@ -28,9 +28,6 @@ from api.shared.services.domain_aware_service import (
 )
 from api.shared.services.pipeline_trace_writer import log_pipeline_trace as _log_pipeline_trace
 from api.shared.services.response_cache import cached_response, cached_response_sync
-
-# Reserve dedicated pool for monitoring/page-load endpoints in this module
-get_monitoring_db_connection = get_ui_db_connection
 
 logger = logging.getLogger(__name__)
 

@@ -13,7 +13,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any
 
-from api.shared.database import get_ui_db_connection as get_db_connection
+from api.shared.database import get_monitoring_db_connection as get_db_connection
 from api.shared.domain_registry import get_schema_names_active, pipeline_url_schema_pairs
 
 logger = logging.getLogger(__name__)
@@ -502,10 +502,10 @@ def compute_processing_progress_response(
             from api.shared.database import get_db_pool_snapshot
 
             snap = get_db_pool_snapshot()
-            ui_snap = snap.get("ui") or {}
-            ui_pressure = float(ui_snap.get("pressure", 0.0))
-            ui_waiters = int(ui_snap.get("waiters", 0))
-            if ui_waiters > 0 or ui_pressure >= 0.7:
+            mon_snap = snap.get("monitor") or snap.get("ui") or {}
+            mon_pressure = float(mon_snap.get("pressure", 0.0))
+            mon_waiters = int(mon_snap.get("waiters", 0))
+            if mon_waiters > 0 or mon_pressure >= 0.7:
                 _skip_refresh = True
         except Exception:
             pass
@@ -524,7 +524,7 @@ def compute_processing_progress_response(
                 if pending_m:
                     pending_metrics_included = True
                     pending_metrics_merge_error = (
-                        pending_metrics_merge_error or "ui_pool_pressure: stale cache only"
+                        pending_metrics_merge_error or "monitor_pool_pressure: stale cache only"
                     )
                 else:
                     pending_metrics_merge_error = (

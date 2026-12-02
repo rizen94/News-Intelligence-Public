@@ -9,9 +9,10 @@ or duplicate env parsing. Config is **only** ``DB_*`` environment variables
 (see ``get_db_config``). Docker samples that use ``DATABASE_URL`` are not authoritative.
 
 Pool architecture (4 independent psycopg2 pools + SA; target **PgBouncer** or Postgres via ``DB_HOST``/``DB_PORT``):
-  - UI pool     (psycopg2): page loads, reader routes, backlog_metrics COUNTs — DB_POOL_UI_MIN/MAX (default 2/16); **3 s** checkout
+  - UI pool     (psycopg2): page loads, reader routes — DB_POOL_UI_MIN/MAX (default 2/16); **3 s** checkout
+  - Monitor pool (psycopg2): Monitor/Pulse + backlog_metrics COUNTs — DB_POOL_MONITOR_MIN/MAX (default 1/10); **3 s** checkout
   - Worker pool (psycopg2): automation drains — DB_POOL_WORKER_MIN/MAX; lane scheduling reserves heavy headroom (see pool_scheduling_lanes.py)
-  - Health pool (psycopg2): automation ``health_check`` probes + ``automation_run_history`` rows for that phase — DB_POOL_HEALTH_MIN/MAX (default 1/2); short checkout (``DB_HEALTH_GETCONN_TIMEOUT_SECONDS``, default **2 s**) so liveness is tracked even when the worker pool is saturated
+  - Health pool (psycopg2): automation ``health_check`` + external scrape probes — DB_POOL_HEALTH_MIN/MAX (default 1/4); **2 s** checkout
   - SA pool   (SQLAlchemy): ORM-based services — DB_POOL_SA_SIZE/OVERFLOW (default 3/8)
 
 See ``docs/PGBOUNCER_AND_CONNECTION_BUDGET.md`` for multiplexing many app connections onto fewer Postgres backends.
@@ -122,12 +123,14 @@ _sqlalchemy_lock = threading.Lock()
 _connection_pool: Optional[pool.ThreadedConnectionPool] = None           # Worker/data-processing pool
 _ui_connection_pool: Optional[pool.ThreadedConnectionPool] = None        # UI/monitoring reserved pool
 _health_connection_pool: Optional[pool.ThreadedConnectionPool] = None      # Automation health_check only
+_monitor_connection_pool: Optional[pool.ThreadedConnectionPool] = None    # Monitor/Pulse SQL only
 _pool_lock = threading.Lock()
 _pool_initialized = False
 _ui_pool_initialized = False
 _health_pool_initialized = False
+_monitor_pool_initialized = False
 # In-flight worker getconn attempts (for pressure/waiter diagnostics).
-_pool_waiters = {"worker": 0, "ui": 0, "health": 0}
+_pool_waiters = {"worker": 0, "ui": 0, "health": 0, "monitor": 0}
 _pool_waiters_lock = threading.Lock()
 # Shared executor for getconn timeouts — never create a ThreadPoolExecutor per checkout
 # (that stampedes threads and fails with "cannot schedule new futures after interpreter shutdown").
@@ -393,6 +396,9 @@ def _pool_sizes(pool_kind: str) -> tuple[int, int]:
     elif pool_kind == "health":
         minconn = max(1, int(env_str("DB_POOL_HEALTH_MIN", "1")))
         maxconn = int(env_str("DB_POOL_HEALTH_MAX", "4"))
+    elif pool_kind == "monitor":
+        minconn = max(1, int(env_str("DB_POOL_MONITOR_MIN", "1")))
+        maxconn = int(env_str("DB_POOL_MONITOR_MAX", "10"))
     else:
         minconn = int(env_str("DB_POOL_WORKER_MIN", str(max(legacy_min, 2))))
         if env_str("DB_POOL_WORKER_MAX") is not None:
@@ -405,9 +411,9 @@ def _pool_sizes(pool_kind: str) -> tuple[int, int]:
 
 
 def _init_pool(pool_kind: str = "worker") -> pool.ThreadedConnectionPool:
-    """Initialize worker/ui/health connection pools."""
-    global _connection_pool, _ui_connection_pool, _health_connection_pool
-    global _pool_initialized, _ui_pool_initialized, _health_pool_initialized
+    """Initialize worker/ui/health/monitor connection pools."""
+    global _connection_pool, _ui_connection_pool, _health_connection_pool, _monitor_connection_pool
+    global _pool_initialized, _ui_pool_initialized, _health_pool_initialized, _monitor_pool_initialized
 
     with _pool_lock:
         if pool_kind == "ui":
@@ -416,6 +422,9 @@ def _init_pool(pool_kind: str = "worker") -> pool.ThreadedConnectionPool:
         elif pool_kind == "health":
             if _health_connection_pool is not None:
                 return _health_connection_pool
+        elif pool_kind == "monitor":
+            if _monitor_connection_pool is not None:
+                return _monitor_connection_pool
         else:
             if _connection_pool is not None:
                 return _connection_pool
@@ -429,6 +438,13 @@ def _init_pool(pool_kind: str = "worker") -> pool.ThreadedConnectionPool:
                 health_ms = 5000
             options = f"-c statement_timeout={health_ms}"
             timeout_log_ms = health_ms
+        elif pool_kind == "monitor":
+            try:
+                monitor_ms = int(env_str("DB_MONITOR_STATEMENT_TIMEOUT_MS", "30000"))
+            except ValueError:
+                monitor_ms = 30000
+            options = f"-c statement_timeout={monitor_ms}"
+            timeout_log_ms = monitor_ms
         else:
             timeout_ms = config.get("statement_timeout_ms", 120000)
             options = f"-c statement_timeout={timeout_ms}"
@@ -456,6 +472,9 @@ def _init_pool(pool_kind: str = "worker") -> pool.ThreadedConnectionPool:
         elif pool_kind == "health":
             _health_connection_pool = created_pool
             _health_pool_initialized = True
+        elif pool_kind == "monitor":
+            _monitor_connection_pool = created_pool
+            _monitor_pool_initialized = True
         else:
             _connection_pool = created_pool
             _pool_initialized = True
@@ -588,6 +607,8 @@ def _checkout_with_priority(
         pool_kind = "ui"
     elif pool_ref is _health_connection_pool:
         pool_kind = "health"
+    elif pool_ref is _monitor_connection_pool:
+        pool_kind = "monitor"
 
     threshold = _PRIORITY_UTILIZATION_THRESHOLDS.get(priority, 0.75)
     pressure = _get_db_pool_pressure_for_kind(pool_kind)
@@ -783,6 +804,49 @@ def get_health_db_connection():
     raise ConnectionError(f"Database {pool_kind} pool returned stale connections.")
 
 
+def get_monitoring_db_connection():
+    """
+    Reserved pool for Monitor/Pulse and backlog pending COUNT queries — isolated from UI page loads.
+    Default checkout 3s (``DB_MONITOR_GETCONN_TIMEOUT_SECONDS``).
+    """
+    pool_kind = "monitor"
+    timeout_raw = env_str("DB_MONITOR_GETCONN_TIMEOUT_SECONDS", "3")
+    try:
+        timeout_sec = int(timeout_raw)
+    except ValueError:
+        timeout_sec = 3
+    if timeout_sec <= 0:
+        timeout_sec = 3
+
+    import concurrent.futures
+
+    pool_ref = _init_pool(pool_kind=pool_kind)
+    _pool_waiter_delta(pool_kind, 1)
+    try:
+        fut = _getconn_executor_ref().submit(_getconn_from_pool, pool_ref)
+        try:
+            conn = fut.result(timeout=timeout_sec)
+        except concurrent.futures.TimeoutError:
+            raise ConnectionError(
+                f"Database {pool_kind} pool timeout after {timeout_sec}s (monitor pool exhausted)."
+            ) from None
+        if conn is not None:
+            return conn
+        raise ConnectionError(f"Database {pool_kind} pool returned stale connections.")
+    finally:
+        _pool_waiter_delta(pool_kind, -1)
+
+
+@contextmanager
+def get_monitoring_db_connection_context():
+    """Context manager for the Monitor/Pulse reserved pool."""
+    conn = get_monitoring_db_connection()
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
 def get_db_pool_snapshot() -> dict[str, Any]:
     """
     Lightweight pool usage snapshot for scheduler/monitoring decisions.
@@ -835,6 +899,7 @@ def get_db_pool_snapshot() -> dict[str, Any]:
         "worker": _pool_stats(_connection_pool, "worker"),
         "ui": _pool_stats(_ui_connection_pool, "ui"),
         "health": _pool_stats(_health_connection_pool, "health"),
+        "monitor": _pool_stats(_monitor_connection_pool, "monitor"),
     }
 
 
@@ -910,7 +975,7 @@ def close_pool() -> None:
     Operators can also call this from a one-off script to drop client-side sockets after draining traffic,
     then let the next request recreate pools — use only when no other thread is using the DB.
     """
-    global _connection_pool, _ui_connection_pool, _health_connection_pool
+    global _connection_pool, _ui_connection_pool, _health_connection_pool, _monitor_connection_pool
     global _sqlalchemy_engine, _sqlalchemy_session_factory
     if _connection_pool is not None:
         _connection_pool.closeall()
@@ -924,6 +989,10 @@ def close_pool() -> None:
         _health_connection_pool.closeall()
         _health_connection_pool = None
         logger.info("Health connection pool closed")
+    if _monitor_connection_pool is not None:
+        _monitor_connection_pool.closeall()
+        _monitor_connection_pool = None
+        logger.info("Monitor connection pool closed")
     with _sqlalchemy_lock:
         if _sqlalchemy_engine is not None:
             try:
