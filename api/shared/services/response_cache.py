@@ -8,6 +8,7 @@ import hashlib
 import inspect
 import json
 import logging
+import threading
 import time
 from collections.abc import Callable
 from functools import wraps
@@ -17,6 +18,8 @@ logger = logging.getLogger(__name__)
 # In-memory cache (thread-safe with simple dict)
 _cache: dict = {}
 _cache_lock = None
+_refresh_locks: dict[str, threading.Lock] = {}
+_refresh_guard = threading.Lock()
 
 try:
     import threading
@@ -99,13 +102,35 @@ def cached_response(ttl: int = 60, max_size: int = 1000):
     return decorator
 
 
-def cached_response_sync(ttl: int = 60, max_size: int = 1000):
+def _sync_cache_lock_for_key(cache_key: str) -> threading.Lock:
+    with _refresh_guard:
+        lock = _refresh_locks.get(cache_key)
+        if lock is None:
+            lock = threading.Lock()
+            _refresh_locks[cache_key] = lock
+        return lock
+
+
+def _sync_cache_store(cache_key: str, value: object, *, max_size: int) -> None:
+    with _cache_lock:
+        if len(_cache) >= max_size:
+            sorted_items = sorted(_cache.items(), key=lambda x: x[1]["timestamp"])
+            to_remove = len(sorted_items) // 10
+            for key, _ in sorted_items[:to_remove]:
+                del _cache[key]
+        _cache[cache_key] = {"value": value, "timestamp": time.time()}
+
+
+def cached_response_sync(ttl: int = 60, max_size: int = 1000, stale_ttl: int | None = None):
     """
     Same TTL cache as ``cached_response`` but keeps the handler **synchronous**.
 
     Use for **sync** ``def`` FastAPI routes that do blocking I/O (psycopg2).  The async
     ``cached_response`` wrapper would make Starlette treat the endpoint as async and run
     blocking work on the event loop — freezing all other requests on that worker.
+
+    ``stale_ttl``: after TTL expires, serve the last value for up to this many extra seconds
+    and refresh in a background thread (one per cache key) to avoid scrape/poll stampedes.
     """
 
     def decorator(func: Callable):
@@ -115,28 +140,40 @@ def cached_response_sync(ttl: int = 60, max_size: int = 1000):
                 return func(*args, **kwargs)
 
             cache_key = f"{func.__name__}:{_get_cache_key(*args, **kwargs)}"
+            now = time.time()
 
             with _cache_lock:
-                if cache_key in _cache:
-                    cached_item = _cache[cache_key]
-                    if time.time() - cached_item["timestamp"] < ttl:
+                cached_item = _cache.get(cache_key)
+                if cached_item is not None:
+                    age = now - cached_item["timestamp"]
+                    if age < ttl:
                         logger.debug("Cache HIT (sync): %s", func.__name__)
                         return cached_item["value"]
-                    del _cache[cache_key]
-                    logger.debug("Cache EXPIRED (sync): %s", func.__name__)
+                    if stale_ttl and age < ttl + stale_ttl:
+                        stale_value = cached_item["value"]
 
-            result = func(*args, **kwargs)
+                        def _bg_refresh() -> None:
+                            try:
+                                fresh = func(*args, **kwargs)
+                                _sync_cache_store(cache_key, fresh, max_size=max_size)
+                            except Exception as e:
+                                logger.warning("Stale-while-revalidate failed for %s: %s", func.__name__, e)
 
-            with _cache_lock:
-                if len(_cache) >= max_size:
-                    sorted_items = sorted(_cache.items(), key=lambda x: x[1]["timestamp"])
-                    to_remove = len(sorted_items) // 10
-                    for key, _ in sorted_items[:to_remove]:
-                        del _cache[key]
-                _cache[cache_key] = {"value": result, "timestamp": time.time()}
+                        threading.Thread(target=_bg_refresh, daemon=True, name=f"cache-refresh-{func.__name__}").start()
+                        logger.debug("Cache STALE (sync, revalidate bg): %s", func.__name__)
+                        return stale_value
+
+            key_lock = _sync_cache_lock_for_key(cache_key)
+            with key_lock:
+                with _cache_lock:
+                    cached_item = _cache.get(cache_key)
+                    if cached_item is not None and now - cached_item["timestamp"] < ttl:
+                        return cached_item["value"]
+
+                result = func(*args, **kwargs)
+                _sync_cache_store(cache_key, result, max_size=max_size)
                 logger.debug("Cache STORE (sync): %s", func.__name__)
-
-            return result
+                return result
 
         return wrapper
 

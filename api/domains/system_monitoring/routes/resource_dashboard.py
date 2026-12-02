@@ -1608,7 +1608,7 @@ def _build_processing_progress_response(
 
 
 @router.get("/processing_progress")
-@cached_response_sync(ttl=90)
+@cached_response_sync(ttl=90, stale_ttl=600)
 def get_processing_progress(
     include_hourly_tick_rows: bool = Query(
         False,

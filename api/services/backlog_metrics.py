@@ -462,9 +462,21 @@ def _get_conn():
     """
     Read-only COUNT queries for backlog / Monitor.
 
-    Default **UI pool** so pending refresh does not compete with automation worker checkouts.
-    Set ``BACKLOG_METRICS_USE_UI_POOL=false`` to restore worker-first behavior.
+    Default **monitor pool** so pending refresh does not compete with reader UI or automation.
+    Set ``BACKLOG_METRICS_USE_MONITOR_POOL=false`` to fall back to UI/worker pools.
     """
+    if os.getenv("BACKLOG_METRICS_USE_MONITOR_POOL", "true").lower() not in (
+        "0",
+        "false",
+        "no",
+        "off",
+    ):
+        try:
+            from api.shared.database import get_monitoring_db_connection
+
+            return get_monitoring_db_connection()
+        except Exception:
+            pass
     if _backlog_metrics_prefer_ui_pool():
         try:
             from api.shared.database import get_ui_db_connection
