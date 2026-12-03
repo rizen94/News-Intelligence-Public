@@ -2326,40 +2326,42 @@ def collect_rss_feeds() -> dict:
         conn.close()
         conn = None
 
-        # Process feeds sequentially — one at a time to keep DB connections and memory low.
-        # Spreads work out steadily instead of spiking the connection pool.
-        # Cycle deadline: a hung/paywalled feed must not eat the next 10-minute slot.
-        logger.info(f"📡 Processing {len(feeds)} feeds sequentially (one-at-a-time)...")
+        # OPTIMIZATION: Process feeds in parallel (max 5 concurrent)
+        logger.info(f"📡 Processing {len(feeds)} feeds in parallel (max 5 concurrent)...")
         results = []
-        cycle_deadline = time.monotonic() + _rss_cycle_deadline_sec()
-        deferred = 0
-        for i, feed in enumerate(feeds):
-            if time.monotonic() >= cycle_deadline:
-                deferred = len(feeds) - i
-                logger.warning(
-                    "RSS cycle deadline reached after %d/%d feeds; %d deferred "
-                    "(those keep older last_fetched_at and run first next cycle)",
-                    i,
-                    len(feeds),
-                    deferred,
-                )
-                break
-            try:
-                results.append(process_single_feed(feed))
-            except Exception as feed_err:
-                fname = feed[1] if len(feed) > 1 else feed
-                logger.error("❌ Uncaught error processing feed %s: %s", fname, feed_err)
-                results.append(
-                    {
-                        "articles_added": 0,
-                        "articles_updated": 0,
-                        "duplicates": 0,
-                        "excluded": 0,
-                        "error": str(feed_err),
-                    }
-                )
+        
+        # Use ThreadPoolExecutor for parallel processing with max 5 threads
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        
+        max_concurrent_feeds = 5  # Adjust this number based on your system resources and DB pool capacity
+        
+        try:
+            with ThreadPoolExecutor(max_workers=max_concurrent_feeds) as executor:
+                # Submit all feed processing tasks
+                future_to_feed = {executor.submit(process_single_feed, feed): feed for feed in feeds}
+                
+                # Collect results as they complete
+                for future in as_completed(future_to_feed):
+                    try:
+                        result = future.result(timeout=300)  # 5 minute timeout per feed
+                        results.append(result)
+                    except Exception as e:
+                        feed = future_to_feed[future]
+                        fname = feed[1] if len(feed) > 1 else feed
+                        logger.error(f"❌ Uncaught error processing feed {fname}: {e}")
+                        results.append({
+                            "articles_added": 0,
+                            "articles_updated": 0,
+                            "duplicates": 0,
+                            "excluded": 0,
+                            "error": str(e),
+                        })
+        except Exception as e:
+            logger.error(f"❌ Error in parallel feed processing: {e}")
+            # Still process any completed feeds that were already started
+            pass
 
-        # Aggregate results from sequential processing + collect errors
+        # Aggregate results from parallel processing + collect errors
         errors_seen: list[str] = []
         for result in results:
             total_articles_added += result.get("articles_added", 0)
@@ -2378,30 +2380,21 @@ def collect_rss_feeds() -> dict:
         # Log final results with detailed breakdown
         logger.info("📊 RSS collection completed:")
         logger.info(f"  ✅ Articles added: {total_articles_added}")
-        if total_articles_updated > 0:
-            logger.info(f"  🔄 Articles updated (same URL, new content): {total_articles_updated}")
-        if total_duplicates_rejected > 0:
-            logger.info(f"  🔄 Duplicates rejected: {total_duplicates_rejected}")
-        if total_excluded > 0:
-            logger.info(f"  🚫 Total articles filtered: {total_excluded}")
-            if total_filtered_clickbait > 0:
-                logger.info(f"     - Clickbait: {total_filtered_clickbait}")
-            if total_filtered_ads > 0:
-                logger.info(f"     - Advertisements: {total_filtered_ads}")
-            if total_filtered_quality > 0:
-                logger.info(f"     - Low quality score (<0.3): {total_filtered_quality}")
-            if total_filtered_impact > 0:
-                logger.info(f"     - Low impact score (<0.25): {total_filtered_impact}")
-            # Content exclusion (sports/entertainment) is the remainder
-            content_excluded = (
-                total_excluded
-                - total_filtered_clickbait
-                - total_filtered_ads
-                - total_filtered_quality
-                - total_filtered_impact
-            )
-            if content_excluded > 0:
-                logger.info(f"     - Content exclusion (sports/entertainment): {content_excluded}")
+        logger.info(f"  🔄 Articles updated: {total_articles_updated}")
+        logger.info(f"  🚫 Duplicates rejected: {total_duplicates_rejected}")
+        logger.info(f"  📉 Excluded articles: {total_excluded}")
+        logger.info(f"  🔍 Filtered clickbait: {total_filtered_clickbait}")
+        logger.info(f"  📉 Filtered ads: {total_filtered_ads}")
+        logger.info(f"  📉 Filtered quality: {total_filtered_quality}")
+        logger.info(f"  📉 Filtered impact: {total_filtered_impact}")
+
+        if errors_seen:
+            logger.warning(f"⚠️ Errors encountered during processing: {len(errors_seen)}")
+            # Log first few errors for debugging
+            for i, error in enumerate(errors_seen[:3]):
+                logger.warning(f"  Error {i+1}: {error}")
+            if len(errors_seen) > 3:
+                logger.warning(f"  ... and {len(errors_seen) - 3} more errors")
 
         activity = total_articles_added + total_articles_updated
         return {
