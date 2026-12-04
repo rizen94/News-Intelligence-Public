@@ -8,6 +8,7 @@ Fallbacks: live -> browser (headless) -> Wayback -> archive.today. If all fail, 
 """
 
 import configparser
+import html
 import json
 import logging
 import os
@@ -541,7 +542,10 @@ def format_article_body_paragraphs(text: str) -> str:
     if not text or not str(text).strip():
         return (text or "").strip()
 
-    out = str(text).replace("\r\n", "\n").replace("\r", "\n")
+    # Strip HTML tags from the input text to prevent raw HTML from leaking into LLM prompts
+    clean_text = _strip_html_tags(text)
+    
+    out = str(clean_text).replace("\r\n", "\n").replace("\r", "\n")
     out = re.sub(r"[ \t]+\n", "\n", out)
     out = re.sub(r"\n[ \t]+", "\n", out)
     # Line break after sentence end when the next line starts a new sentence or list item.
@@ -571,6 +575,23 @@ def format_article_body_paragraphs(text: str) -> str:
 
     out = re.sub(r"\n{3,}", "\n\n", out)
     return strip_boilerplate_sentences(out.strip())
+
+
+def _strip_html_tags(text: str) -> str:
+    """Remove HTML tags and entities from text, leaving only plain text content."""
+    if not text:
+        return ""
+    
+    # First, unescape HTML entities (like &amp;, &lt;, etc.)
+    text = html.unescape(text)
+    
+    # Remove HTML tags using regex
+    clean_text = re.sub(r'<[^>]+>', '', text)
+    
+    # Clean up extra whitespace
+    clean_text = re.sub(r'\s+', ' ', clean_text).strip()
+    
+    return clean_text
 
 
 def _finalize_extracted_text(text: str) -> str:
@@ -607,7 +628,9 @@ def _extract_from_html(html: str) -> str:
                 include_formatting=True,
             )
         )
-        return _finalize_extracted_text(text)
+        # Strip any remaining HTML tags from the extracted text
+        clean_text = _strip_html_tags(text)
+        return _finalize_extracted_text(clean_text)
     except Exception as e:
         logger.debug("trafilatura extract from HTML failed: %s", e)
         return ""
@@ -1462,7 +1485,9 @@ def _fetch_full_text(url: str, config=None) -> str:
                     include_formatting=True,
                 )
             )
-            text = _finalize_extracted_text(text)
+            # Strip any remaining HTML tags from the extracted text
+            clean_text = _strip_html_tags(text)
+            text = _finalize_extracted_text(clean_text)
             if text:
                 return text
     except Exception as e:
