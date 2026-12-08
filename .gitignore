@@ -171,3 +171,14 @@ _temp_work/
 # Graphify local corpus and extract output (regenerate via scripts/graphify_ni_pipeline_slice.sh)
 graphify-trial-corpus/
 **/graphify-out/
+
+# Ephemeral scratch files (agent/tmp artifacts — never commit)
+tmp_*
+*.bak
+*.orig
+*.pyc
+__pycache__/
+
+# Stray dotfiles in repo root (editor/tool artifacts)
+/.env.*.tmp
+/.gitignore.*
