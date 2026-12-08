@@ -28,16 +28,17 @@ except ImportError:
     pass
 
 if not os.environ.get("DB_PASSWORD") and os.path.exists(
-    # DB credentials are sourced from .env at script entry. The legacy .db_password_widow file was removed in the credential-sourcing migration.
+    os.path.join(ROOT, ".db_password_widow")
 ):
     try:
-    # DB credentials are sourced from .env at script entry. The legacy .db_password_widow file was removed in the credential-sourcing migration.
+        with open(os.path.join(ROOT, ".db_password_widow")) as f:
+            os.environ.setdefault("DB_PASSWORD", f.read().strip())
     except OSError:
         pass
 
 TARGETS = [
     "public.chronological_events",
-    "infrastructure.automation_run_history",
+    "public.automation_run_history",
     "politics.articles",
     "finance.articles",
     "science_tech.articles",

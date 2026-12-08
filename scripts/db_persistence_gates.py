@@ -29,10 +29,11 @@ except ImportError:
     pass
 
 if not os.environ.get("DB_PASSWORD") and os.path.exists(
-    # DB credentials are sourced from .env at script entry. The legacy .db_password_widow file was removed in the credential-sourcing migration.
+    os.path.join(ROOT, ".db_password_widow")
 ):
     try:
-    # DB credentials are sourced from .env at script entry. The legacy .db_password_widow file was removed in the credential-sourcing migration.
+        with open(os.path.join(ROOT, ".db_password_widow")) as f:
+            os.environ.setdefault("DB_PASSWORD", f.read().strip())
     except OSError:
         pass
 
@@ -59,7 +60,7 @@ def main() -> int:
 
     checks = [
         ("public.chronological_events", "SELECT COUNT(*) FROM public.chronological_events"),
-        ("infrastructure.automation_run_history", "SELECT COUNT(*) FROM infrastructure.automation_run_history"),
+        ("public.automation_run_history", "SELECT COUNT(*) FROM public.automation_run_history"),
         ("politics.articles", "SELECT COUNT(*) FROM politics.articles"),
     ]
 
@@ -76,7 +77,7 @@ def main() -> int:
 
             cur.execute(
                 """
-                SELECT COUNT(*) FROM infrastructure.automation_run_history
+                SELECT COUNT(*) FROM public.automation_run_history
                 WHERE finished_at >= %s AND success = true
                 """,
                 (cutoff,),
