@@ -1,6 +1,8 @@
 # News Intelligence — Cline (shared)
 
-**Always-on with `workflow.md`.** Mode permissions are **not** in this file — they come from hooks (`NI_CLINE_MODE`) plus **`ni-agent-act.md`** or **`ni-agent-plan.md`** (enable the matching file in Cline for each mode).
+**Always-on with `workflow.md` + `ni-accuracy-bootstrap.md`.** At task start, read vault **`40_Reference/agent-accuracy-pack.md`** (terminology, schema, MCP params) before SQL or vault writes.
+
+Mode permissions are **not** in this file — they come from hooks (`NI_CLINE_MODE`) plus **`ni-agent-act.md`** or **`ni-agent-plan.md`** (enable the matching file in Cline for each mode).
 
 Models: **Plan** `lab-backbone-reason:latest` · **Act** `lab-backbone:latest`
 

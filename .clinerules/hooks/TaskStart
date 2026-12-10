@@ -60,7 +60,12 @@ elif PLAN_RE.search(blob):
 today = date.today().isoformat()
 handoff_glob = f"00_Inbox/handoffs/{today}-*.md"
 
-parts = ["WORKSPACE: news_intelligence."]
+parts = [
+    "WORKSPACE: news_intelligence (never News Intelligence/ mirror).",
+    "NI_ACCURACY_PACK: BINDING — first MCP this task: vault_read_note "
+    "relative_path=40_Reference/agent-accuracy-pack.md (re-read after compact). "
+    "Then unified_search OR runtime doc §2 before postgres-mcp execute_sql.",
+]
 
 if mode == "act":
     parts.append(

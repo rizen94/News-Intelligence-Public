@@ -18,6 +18,7 @@ If continuing a job: `vault_read_note` on `00_Inbox/handoffs/YYYY-MM-DD-<slug>.m
 
 ## Steps
 
+0. **`vault_read_note`** → `40_Reference/agent-accuracy-pack.md` (this task) · optional **`unified_search`** for the symptom string.
 1. **`docs/RUNTIME_PIPELINE_TROUBLESHOOTING.md` §2** — evidence ladder (services, health, SQL). Do not invent schema or tables.
 2. **`./scripts/repomix_pack_ni.sh`** — refresh `api/repomix-output.xml` if missing or code changed since last pack.
 3. **`rg` / `grep_repomix_output`** — phase name, error string, or symbol from §2/§3 of the runtime doc.

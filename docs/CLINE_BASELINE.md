@@ -9,6 +9,7 @@ Thin **rules** + **skills** + **hooks**. Workflows deprecated.
 ## Always-on (workspace)
 
 - `ni-agent.md` (shared)
+- `ni-accuracy-bootstrap.md` (vault pack + SQL/MCP contract)
 - `workflow.md`
 
 ## Mode-specific (enable in Cline per mode)
